@@ -1,0 +1,44 @@
+[package]
+name = "modplayer-setup"
+version = "2.7.0"
+edition = "2021"
+description = "MOD Player - Installer (installieren oder portabel) und Deinstallation"
+license = "Apache-2.0"
+build = "build.rs"
+
+# Das Setup-Programm, aufgebaut wie das Setup von MIDI Studio. Allein gebaut enthält es kein
+# Programm („Stub“); der Packer hängt die Programmdateien an (siehe tools\make_dist.ps1):
+#   modplayer-pack --stub <ModPlayer-Setup.exe> --root <Projektordner> --exe <ModPlayer.exe>
+#                  --version <x.y.z> --out <ModPlayer-Setup-x.y.z.exe>
+# Derselbe Stub ist als Uninstall.exe die Deinstallation.
+# Gebaut wird es mit statischer Visual-C++-Runtime in einem eigenen Build-Ordner
+# (..\..\shared-target-static), damit es ohne installierte Runtime startet und die
+# Deinstallation keine DLL im Programmordner sperrt; make_dist.ps1 erledigt das.
+[[bin]]
+name = "ModPlayer-Setup"
+path = "src/main.rs"
+
+[[bin]]
+name = "modplayer-pack"
+path = "src/pack.rs"
+
+[dependencies]
+# Dieselben wxDragon-Einstellungen wie das Programm: wxWidgets wird nicht ein zweites Mal gebaut
+wxdragon = { version = "0.9.25", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = "0.1"

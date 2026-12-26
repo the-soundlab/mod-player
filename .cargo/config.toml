@@ -1,0 +1,6 @@
+# Gemeinsamer Build-Ordner mit MIDI Studio (source\repos\shared-target): wxWidgets wird nur
+# einmal gebaut statt in jedem Projekt (spart etwa 2,7 GB). Voraussetzung: beide Projekte
+# verwenden dieselbe wxDragon-Version, sonst bauen sie sich wxWidgets gegenseitig neu.
+# Wer das nicht will, löscht diese Datei; dann baut Cargo wieder nach .\target.
+[build]
+target-dir = "../shared-target"
