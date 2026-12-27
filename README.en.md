@@ -33,6 +33,10 @@ switch for it.
 | Ctrl+Shift+I | What is playing? |
 | Ctrl+T / Ctrl+H | Change repeat mode / shuffle |
 | F9 / F8 / F7 | Louder / quieter / mute |
+| Ctrl+U, Ctrl+N / Ctrl+Shift+N | Choose a subsong, next / previous |
+| Ctrl+M | Mute channels or hear them alone |
+| Ctrl+D / Ctrl+Shift+D | Favourite on or off / favourites only |
+| Ctrl+Shift+P | Play next (queue) |
 | Ctrl+L / Ctrl+E / Ctrl+I | Track list / search / info |
 | Ctrl+J | Show the current track in the list |
 | Enter / Del in the list | Play / remove (on a folder: play its first track / remove all its tracks after a question) |
@@ -50,6 +54,11 @@ switch for it.
   limiter, equalizer, stereo width, headphone crossfeed, reverb, gain, tempo, pitch, interpolation and Amiga sound
   (Paula emulation of the A500 and A1200). Amiga MODs have their own values for stereo width and interpolation. The
   profile "Original" plays libopenmpt without any processing.
+- **Output device** can be chosen (Sound menu). If it is missing, the Windows default device steps in until it is back.
+- **Resume**: at the start the last track is ready at the last position, paused (can be switched off).
+- **Subsongs**: if a module contains several pieces, each can be chosen, or all are played in turn.
+- **Favourites** and a queue ("Play Next"); after the queue the list continues where it was.
+- **Channels** can be muted or heard alone, to find out how a piece is built.
 - Channel levels, live pattern view, song message or sample names.
 - Single instance: opening another file plays it in the window that is already open.
 

@@ -23,6 +23,19 @@ pub struct Settings {
     pub playlist_sort: String,
     pub playlist_sort_desc: bool,
     pub current: Option<usize>,
+    /// Beim Start beim letzten Titel an der letzten Stelle weitermachen
+    pub resume: bool,
+    /// Letzte Stelle in Sekunden (0 = nichts zum Weitermachen) und Unterlied
+    pub resume_pos: f64,
+    pub resume_subsong: i32,
+    /// Favoriten (auch solche, die gerade nicht in der Liste stehen)
+    pub favorites: Vec<PathBuf>,
+    /// Nur Favoriten zeigen und spielen
+    pub only_favorites: bool,
+    /// Alle Unterlieder eines Moduls nacheinander spielen
+    pub subsongs_all: bool,
+    /// Ausgabegerät (leer = Windows-Standard)
+    pub audio_device: String,
     pub volume: f32,
     /// 0 = libopenmpt-Standard, 1/2/4/8 = Filterlänge (alle Formate außer MOD)
     pub interpolation: i32,
@@ -83,6 +96,13 @@ impl Default for Settings {
             playlist_sort: "name".into(),
             playlist_sort_desc: false,
             current: None,
+            resume: true,
+            resume_pos: 0.0,
+            resume_subsong: 0,
+            favorites: Vec::new(),
+            only_favorites: false,
+            subsongs_all: false,
+            audio_device: String::new(),
             volume: 0.8,
             interpolation: 0,
             stereo_separation: 100,

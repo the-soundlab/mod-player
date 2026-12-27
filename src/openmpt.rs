@@ -8,6 +8,22 @@ pub struct RawModule {
 }
 
 #[repr(C)]
+pub struct RawModuleExt {
+    _private: [u8; 0],
+}
+
+/// Schnittstelle „interactive“ von libopenmpt_ext (libopenmpt_ext.h): 16 Funktionszeiger, von
+/// denen hier nur die zum Stummschalten der Kanäle gebraucht werden
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Interactive {
+    _before: [usize; 10],
+    set_channel_mute_status: Option<unsafe extern "C" fn(*mut RawModuleExt, i32, c_int) -> c_int>,
+    get_channel_mute_status: Option<unsafe extern "C" fn(*mut RawModuleExt, i32) -> c_int>,
+    _after: [usize; 4],
+}
+
+#[repr(C)]
 pub struct InitialCtl {
     ctl: *const c_char,
     value: *const c_char,
@@ -35,7 +51,25 @@ extern "C" {
         ctls: *const InitialCtl,
     ) -> *mut RawModule;
     fn openmpt_module_destroy(m: *mut RawModule);
+    fn openmpt_module_ext_create_from_memory(
+        filedata: *const c_void,
+        filesize: usize,
+        logfunc: Option<LogFunc>,
+        loguser: *mut c_void,
+        errfunc: Option<ErrorFunc>,
+        erruser: *mut c_void,
+        error: *mut c_int,
+        error_message: *mut *const c_char,
+        ctls: *const InitialCtl,
+    ) -> *mut RawModuleExt;
+    fn openmpt_module_ext_destroy(m: *mut RawModuleExt);
+    fn openmpt_module_ext_get_module(m: *mut RawModuleExt) -> *mut RawModule;
+    fn openmpt_module_ext_get_interface(m: *mut RawModuleExt, id: *const c_char, iface: *mut c_void, size: usize) -> c_int;
 
+    fn openmpt_module_get_num_subsongs(m: *mut RawModule) -> i32;
+    fn openmpt_module_get_subsong_name(m: *mut RawModule, index: i32) -> *const c_char;
+    fn openmpt_module_select_subsong(m: *mut RawModule, index: i32) -> c_int;
+    fn openmpt_module_get_channel_name(m: *mut RawModule, index: i32) -> *const c_char;
     fn openmpt_module_set_repeat_count(m: *mut RawModule, count: i32) -> c_int;
     fn openmpt_module_get_duration_seconds(m: *mut RawModule) -> f64;
     fn openmpt_module_set_position_seconds(m: *mut RawModule, s: f64) -> f64;
@@ -98,6 +132,9 @@ pub fn supported_extensions() -> Vec<String> {
 
 pub struct Module {
     ptr: *mut RawModule,
+    /// Besitzer von `ptr`, wenn das Modul mit Samples geladen ist (dann mit `interactive`)
+    ext: *mut RawModuleExt,
+    interactive: Option<Interactive>,
 }
 
 // libopenmpt-Module sind nicht threadsicher, dürfen aber zwischen Threads
@@ -123,25 +160,78 @@ impl Module {
 
         let mut err: c_int = 0;
         let mut msg: *const c_char = std::ptr::null();
+        let (bytes, len) = (data.as_ptr() as *const c_void, data.len());
+        let none = std::ptr::null_mut();
+        let mut ext: *mut RawModuleExt = std::ptr::null_mut();
         let ptr = unsafe {
-            openmpt_module_create_from_memory2(
-                data.as_ptr() as *const c_void,
-                data.len(),
-                Some(openmpt_log_func_silent),
-                std::ptr::null_mut(),
-                None,
-                std::ptr::null_mut(),
-                &mut err,
-                &mut msg,
-                ctls.as_ptr(),
-            )
+            if light {
+                openmpt_module_create_from_memory2(bytes, len, Some(openmpt_log_func_silent), none, None, none, &mut err, &mut msg, ctls.as_ptr())
+            } else {
+                ext = openmpt_module_ext_create_from_memory(
+                    bytes,
+                    len,
+                    Some(openmpt_log_func_silent),
+                    none,
+                    None,
+                    none,
+                    &mut err,
+                    &mut msg,
+                    ctls.as_ptr(),
+                );
+                if ext.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    openmpt_module_ext_get_module(ext)
+                }
+            }
         };
         let text = unsafe { take_string(msg) };
         if ptr.is_null() {
             Err(if text.is_empty() { tf!("Fehlercode {}", err) } else { text })
         } else {
-            Ok(Module { ptr })
+            let mut iface = Interactive { _before: [0; 10], set_channel_mute_status: None, get_channel_mute_status: None, _after: [0; 4] };
+            let found = !ext.is_null()
+                && unsafe {
+                    openmpt_module_ext_get_interface(
+                        ext,
+                        c"interactive".as_ptr(),
+                        &mut iface as *mut Interactive as *mut c_void,
+                        std::mem::size_of::<Interactive>(),
+                    )
+                } != 0;
+            Ok(Module { ptr, ext, interactive: found.then_some(iface) })
         }
+    }
+
+    /// Kanal stummschalten oder wieder einschalten
+    pub fn mute_channel(&mut self, ch: i32, mute: bool) {
+        if let Some(f) = self.interactive.and_then(|i| i.set_channel_mute_status) {
+            unsafe { f(self.ext, ch, mute as c_int) };
+        }
+    }
+
+    #[cfg(test)]
+    fn channel_muted(&self, ch: i32) -> bool {
+        self.interactive.and_then(|i| i.get_channel_mute_status).is_some_and(|f| unsafe { f(self.ext, ch) } == 1)
+    }
+
+    /// Name eines Kanals aus der Datei (oft leer)
+    pub fn channel_name(&self, ch: i32) -> String {
+        unsafe { take_string(openmpt_module_get_channel_name(self.ptr, ch)) }
+    }
+
+    /// Zahl der Unterlieder (mindestens 1)
+    pub fn subsongs(&self) -> i32 {
+        unsafe { openmpt_module_get_num_subsongs(self.ptr) }.max(1)
+    }
+
+    pub fn subsong_name(&self, i: i32) -> String {
+        unsafe { take_string(openmpt_module_get_subsong_name(self.ptr, i)) }
+    }
+
+    /// Unterlied wählen und an seinen Anfang gehen; Dauer und Position gelten dann dafür
+    pub fn select_subsong(&mut self, i: i32) -> bool {
+        unsafe { openmpt_module_select_subsong(self.ptr, i) != 0 }
     }
 
     pub fn read_stereo(&mut self, rate: u32, buf: &mut [f32]) -> usize {
@@ -220,6 +310,89 @@ impl Module {
 
 impl Drop for Module {
     fn drop(&mut self) {
-        unsafe { openmpt_module_destroy(self.ptr) };
+        unsafe {
+            if self.ext.is_null() {
+                openmpt_module_destroy(self.ptr);
+            } else {
+                // Gibt auch `ptr` frei
+                openmpt_module_ext_destroy(self.ext);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    /// Kleines MOD mit vier Kanälen: Kanal 1 und 2 spielen je einen Ton (Rechteck). `orders`
+    /// nennt die Pattern; Pattern 1 springt mit B01 auf sich selbst zurück.
+    pub fn test_mod(orders: &[u8]) -> Vec<u8> {
+        let mut m = b"Test".to_vec();
+        m.resize(20, 0);
+        // Sample 1: 64 Bytes, Schleife über das ganze Sample, volle Lautstärke
+        let mut head = b"Rechteck".to_vec();
+        head.resize(22, 0);
+        head.extend([0, 32, 0, 64, 0, 0, 0, 32]);
+        m.extend(&head);
+        for _ in 0..30 {
+            m.extend([0u8; 22]);
+            m.extend([0, 0, 0, 0, 0, 0, 0, 1]);
+        }
+        m.extend([orders.len() as u8, 127]);
+        let mut o = orders.to_vec();
+        o.resize(128, 0);
+        m.extend(&o);
+        m.extend(b"M.K.");
+        for p in 0..=orders.iter().copied().max().unwrap_or(0) {
+            let mut pat = vec![0u8; 64 * 16];
+            // Zelle: Periode 428 (C) und 214, Sample 1
+            pat[..4].copy_from_slice(&[0x01, 0xAC, 0x10, 0]);
+            pat[4..8].copy_from_slice(&[0x00, 0xD6, 0x10, 0]);
+            if p == 0 {
+                // Pattern 0 endet mit einem Sprung zum Anfang (B00): was danach steht, ist ein Unterlied
+                pat[63 * 16 + 12..].copy_from_slice(&[0, 0, 0x0B, 0]);
+            }
+            m.extend(&pat);
+        }
+        m.extend((0..64).map(|i| if i < 32 { 100u8 } else { 156 }));
+        m
+    }
+
+    fn peak(m: &mut Module) -> f32 {
+        let mut buf = vec![0f32; 4800 * 2];
+        let n = m.read_stereo(48000, &mut buf);
+        buf[..n * 2].iter().fold(0.0, |a, b| a.max(b.abs()))
+    }
+
+    #[test]
+    fn channels_can_be_muted() {
+        let mut m = Module::load(&test_mod(&[0]), false).unwrap();
+        assert_eq!(m.channels(), 4);
+        assert!(peak(&mut m) > 0.05);
+        m.mute_channel(0, true);
+        assert!(m.channel_muted(0) && !m.channel_muted(1));
+        m.mute_channel(1, true);
+        peak(&mut m);
+        assert!(peak(&mut m) < 0.001, "beide Kanäle stumm");
+        // Bleibt nach dem Springen erhalten
+        m.seek(0.0);
+        assert!(m.channel_muted(0) && m.channel_muted(1));
+        peak(&mut m);
+        assert!(peak(&mut m) < 0.001);
+        m.mute_channel(0, false);
+        m.seek(0.0);
+        assert!(peak(&mut m) > 0.02);
+    }
+
+    #[test]
+    fn subsongs_are_found_and_selected() {
+        let mut m = Module::load(&test_mod(&[0, 1, 1]), false).unwrap();
+        assert_eq!(m.subsongs(), 2);
+        let first = m.duration();
+        assert!(m.select_subsong(1));
+        assert!(m.duration() > first * 1.5, "{} und {first}", m.duration());
+        assert!(!m.select_subsong(7));
+        assert_eq!(Module::load(&test_mod(&[0]), true).unwrap().subsongs(), 1);
     }
 }

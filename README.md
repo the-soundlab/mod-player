@@ -33,6 +33,10 @@ Eingabefelder und eine Liste mit Spalten.
 | Strg+Umschalt+I | Was läuft gerade? |
 | Strg+T / Strg+H | Wiederholung umschalten / Zufall |
 | F9 / F8 / F7 | Lauter / leiser / stumm |
+| Strg+U, Strg+N / Strg+Umschalt+N | Unterlied wählen, nächstes / voriges |
+| Strg+M | Kanäle stummschalten oder einzeln hören |
+| Strg+D / Strg+Umschalt+D | Favorit an oder aus / nur Favoriten |
+| Strg+Umschalt+P | Als Nächstes spielen (Warteschlange) |
 | Strg+L / Strg+E / Strg+I | Titelliste / Suchen / Info |
 | Strg+J | Aktuellen Titel in der Liste zeigen |
 | Eingabe / Entf in der Liste | Abspielen / Titel entfernen (auf einem Ordner: ersten Titel abspielen / alle Titel darin nach Rückfrage entfernen) |
@@ -60,6 +64,12 @@ Prüfwerkzeug: `ModPlayer.exe --render <modul> <ausgabe.wav> [video|original|akt
 rendert mit Klangkette in eine WAV-Datei (32 Bit, 48 kHz).
 
 ## Weitere Funktionen
+- Ausgabegerät wählbar (Menü Klang). Fehlt das gewählte Gerät, springt das Standardgerät von Windows ein, bis es
+  wieder da ist
+- Weitermachen beim Start: Der letzte Titel steht an der letzten Stelle angehalten bereit (abschaltbar)
+- Unterlieder: Enthält ein Modul mehrere Stücke, sind sie einzeln wählbar, auf Wunsch laufen alle nacheinander
+- Favoriten und Warteschlange „Als Nächstes spielen“; danach geht es in der Liste dort weiter, wo sie war
+- Kanäle stumm oder solo, um herauszuhören, wie ein Stück gebaut ist
 - Titelliste mit Suche, Drag & Drop von Dateien und Ordnern; Songtitel und Dauer werden im Hintergrund gelesen
 - Die Titelliste ist ein Baum (`src/playtree.rs`, dieselbe Datei wie in MIDI Studio): Ordner und ZIP-Archive
   sind Knoten mit der Zahl ihrer Titel („Klassik, 12 Titel“), darunter die Titel mit Songtitel, Dauer, Format

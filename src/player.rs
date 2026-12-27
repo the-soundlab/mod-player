@@ -1,6 +1,6 @@
 //! Wiedergabelogik ohne Oberfläche: Titelliste, Laden, Weiterschalten, Speichern.
 
-use crate::audio::{self, lock, AudioInfo, Engine, Shared};
+use crate::audio::{self, lock, AudioCtl, AudioInfo, Engine, Shared};
 use crate::dsp::DspParams;
 use crate::i18n::{dec, t};
 use crate::ipc;
@@ -26,13 +26,16 @@ pub struct Entry {
     pub error: bool,
     /// Datei gerade nicht auffindbar (USB-Stick, anderer Computer): ausgeblendet, aber gespeichert
     pub missing: bool,
+    pub favorite: bool,
+    /// Platz in der Warteschlange „Als Nächstes spielen“ (0 = nicht darin)
+    pub queue: usize,
 }
 
 impl Entry {
     fn new(path: PathBuf) -> Entry {
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let ext = path.extension().map(|s| s.to_string_lossy().to_uppercase()).unwrap_or_default();
-        Entry { path, name, ext, title: String::new(), duration: None, error: false, missing: false }
+        Entry { path, name, ext, title: String::new(), duration: None, error: false, missing: false, favorite: false, queue: 0 }
     }
 
     /// Songtitel, ersatzweise der Dateiname
@@ -55,6 +58,11 @@ pub struct NowPlaying {
     pub orders: i32,
     pub duration: f64,
     pub path: PathBuf,
+    /// Zahl der Unterlieder, das gewählte (ab 0) und die Namen
+    pub subsongs: i32,
+    pub subsong: i32,
+    pub subsong_names: Vec<String>,
+    pub channel_names: Vec<String>,
 }
 
 pub struct AddResult {
@@ -107,9 +115,44 @@ enum ScanResult {
     Info(PathBuf, Option<(String, f64)>),
 }
 
+/// Kanäle stumm oder solo (gilt für den geladenen Titel)
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct ChannelMix {
+    pub mute: Vec<bool>,
+    pub solo: Vec<bool>,
+}
+
+impl ChannelMix {
+    fn new(n: usize) -> ChannelMix {
+        ChannelMix { mute: vec![false; n], solo: vec![false; n] }
+    }
+
+    /// Klingt der Kanal? Sind Kanäle auf Solo, klingen nur diese.
+    pub fn audible(&self, ch: usize) -> bool {
+        if self.solo.contains(&true) {
+            self.solo.get(ch) == Some(&true)
+        } else {
+            self.mute.get(ch) != Some(&true)
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.mute.contains(&true) || self.solo.contains(&true)
+    }
+}
+
 pub struct Player {
     pub shared: Shared,
     pub audio_info: Arc<Mutex<AudioInfo>>,
+    audio_ctl: Arc<AudioCtl>,
+    pub mix: ChannelMix,
+    favorites: HashSet<PathBuf>,
+    /// „Als Nächstes spielen“, in dieser Reihenfolge
+    queue: Vec<PathBuf>,
+    /// Wo es nach der Warteschlange in der Liste weitergeht
+    queue_from: Option<PathBuf>,
+    /// Seit dem Start etwas geladen oder gestoppt: erst dann die gemerkte Stelle überschreiben
+    touched: bool,
     pub settings: Settings,
     pub entries: Vec<Entry>,
     /// Hinzugefügte Ordner und ZIP-Archive: jeder ein eigener Knoten oben im Baum
@@ -148,7 +191,8 @@ impl Player {
         let shared: Shared = Arc::new(Mutex::new(Engine { gain: gain_of(settings.volume), ..Default::default() }));
         let (loud_tx, loud_rx) = loudness::spawn();
         let audio_info = Arc::new(Mutex::new(AudioInfo::default()));
-        audio::spawn(shared.clone(), audio_info.clone());
+        let audio_ctl = AudioCtl::new(&settings.audio_device);
+        audio::spawn(shared.clone(), audio_info.clone(), audio_ctl.clone());
 
         let mut ext_list = openmpt::supported_extensions();
         ext_list.sort();
@@ -181,6 +225,12 @@ impl Player {
         let mut p = Player {
             shared,
             audio_info,
+            audio_ctl,
+            mix: ChannelMix::default(),
+            favorites: settings.favorites.iter().cloned().collect(),
+            queue: Vec::new(),
+            queue_from: None,
+            touched: false,
             settings,
             entries: Vec::new(),
             roots: Vec::new(),
@@ -206,7 +256,7 @@ impl Player {
             norm_db: 6.0,
             norm_lufs: None,
         };
-        p.entries = p.settings.playlist.iter().cloned().map(Entry::new).collect();
+        p.entries = p.settings.playlist.iter().map(|f| p.new_entry(f.clone())).collect();
         p.roots = match p.settings.playlist_roots.take() {
             Some(r) => r,
             // Ältere Einstellungen ohne Wurzeln: erraten, wie die Liste entstand
@@ -218,6 +268,139 @@ impl Player {
         p.scan_all(false);
         p.push_dsp();
         p
+    }
+
+    fn new_entry(&self, path: PathBuf) -> Entry {
+        let favorite = self.favorites.contains(&path);
+        Entry { favorite, ..Entry::new(path) }
+    }
+
+    /// Ausgabegerät wechseln (leer = Windows-Standard)
+    pub fn set_device(&mut self, device: &str) {
+        self.settings.audio_device = device.to_string();
+        self.audio_ctl.set_device(device);
+        self.dirty = true;
+    }
+
+    // ---------- Favoriten und Warteschlange ----------
+
+    /// Titel zu Favoriten machen; sind es schon alle, wieder herausnehmen. Gibt den neuen
+    /// Zustand zurück.
+    pub fn toggle_favorite(&mut self, list: &[usize]) -> bool {
+        let on = !list.iter().all(|&i| self.entries[i].favorite);
+        for &i in list {
+            let e = &mut self.entries[i];
+            e.favorite = on;
+            if on {
+                self.favorites.insert(e.path.clone());
+            } else {
+                self.favorites.remove(&e.path);
+            }
+        }
+        self.changed.extend(list);
+        self.dirty = true;
+        on
+    }
+
+    /// Titel ans Ende der Warteschlange stellen; stehen schon alle darin, wieder herausnehmen.
+    /// Gibt den neuen Zustand zurück.
+    pub fn toggle_queue(&mut self, list: &[usize]) -> bool {
+        let on = !list.iter().all(|&i| self.entries[i].queue > 0);
+        if on {
+            let new: Vec<PathBuf> = list.iter().map(|&i| &self.entries[i]).filter(|e| e.queue == 0).map(|e| e.path.clone()).collect();
+            self.queue.extend(new);
+        } else {
+            let gone: HashSet<&PathBuf> = list.iter().map(|&i| &self.entries[i].path).collect();
+            self.queue.retain(|p| !gone.contains(p));
+        }
+        self.number_queue();
+        on
+    }
+
+    pub fn queue_len(&self) -> usize {
+        self.queue.len()
+    }
+
+    pub fn clear_queue(&mut self) {
+        self.queue.clear();
+        self.number_queue();
+    }
+
+    /// Plätze der Warteschlange in die Einträge schreiben; was nicht mehr in der Liste steht,
+    /// fällt heraus
+    fn number_queue(&mut self) {
+        let known: HashSet<&PathBuf> = self.entries.iter().map(|e| &e.path).collect();
+        let queue: Vec<PathBuf> = std::mem::take(&mut self.queue).into_iter().filter(|p| known.contains(p)).collect();
+        let place: HashMap<&PathBuf, usize> = queue.iter().enumerate().map(|(k, p)| (p, k + 1)).collect();
+        for (i, e) in self.entries.iter_mut().enumerate() {
+            let q = place.get(&e.path).copied().unwrap_or(0);
+            if e.queue != q {
+                e.queue = q;
+                self.changed.push(i);
+            }
+        }
+        self.queue = queue;
+    }
+
+    /// Den ersten Titel der Warteschlange herausnehmen
+    fn pop_queue(&mut self) -> Option<usize> {
+        let path = self.queue.first()?.clone();
+        self.queue.remove(0);
+        let i = self.entries.iter().position(|e| e.path == path);
+        self.number_queue();
+        i
+    }
+
+    /// Kommt der Titel beim Weiterschalten in Frage?
+    fn playable(&self, i: usize) -> bool {
+        let e = &self.entries[i];
+        !e.missing && (!self.settings.only_favorites || e.favorite)
+    }
+
+    // ---------- Kanäle ----------
+
+    /// Stumm oder solo eines Kanals umschalten; gibt den neuen Zustand zurück
+    pub fn toggle_channel(&mut self, ch: usize, solo: bool) -> bool {
+        let list = if solo { &mut self.mix.solo } else { &mut self.mix.mute };
+        let Some(v) = list.get_mut(ch) else { return false };
+        *v = !*v;
+        let on = *v;
+        self.apply_mix();
+        on
+    }
+
+    pub fn reset_mix(&mut self) {
+        self.mix = ChannelMix::new(self.mix.mute.len());
+        self.apply_mix();
+    }
+
+    fn apply_mix(&self) {
+        if let Some(m) = lock(&self.shared).module.as_mut() {
+            for ch in 0..self.mix.mute.len() {
+                m.mute_channel(ch as i32, !self.mix.audible(ch));
+            }
+        }
+    }
+
+    // ---------- Unterlieder ----------
+
+    /// Unterlied `n` (ab 0) des geladenen Moduls von vorn spielen
+    pub fn select_subsong(&mut self, n: i32) -> bool {
+        let duration = {
+            let mut eng = lock(&self.shared);
+            let Some(m) = eng.module.as_mut() else { return false };
+            if !m.select_subsong(n) {
+                return false;
+            }
+            let d = m.duration();
+            eng.ended = false;
+            d
+        };
+        if let Some(np) = self.now.as_mut() {
+            (np.subsong, np.duration) = (n, duration);
+        }
+        self.apply_mix();
+        true
     }
 
     // ---------- Titelliste ----------
@@ -308,7 +491,7 @@ impl Player {
             let idx = match self.entries.iter().position(|e| e.path == p) {
                 Some(existing) => existing,
                 None => {
-                    self.entries.push(Entry::new(p.clone()));
+                    self.entries.push(self.new_entry(p.clone()));
                     new.push((p, true));
                     res.added += 1;
                     self.entries.len() - 1
@@ -419,7 +602,7 @@ impl Player {
         for f in files {
             let missing = check.missing(&f);
             let i = *known.entry(f.clone()).or_insert_with(|| {
-                self.entries.push(Entry::new(f.clone()));
+                self.entries.push(self.new_entry(f.clone()));
                 self.entries.len() - 1
             });
             let e = &mut self.entries[i];
@@ -455,6 +638,7 @@ impl Player {
         let map: Vec<Option<usize>> =
             (0..self.entries.len()).map(|i| if gone.binary_search(&i).is_ok() { None } else { next.next() }).collect();
         self.current = self.current.and_then(|c| map.get(c).copied().flatten());
+        self.settings.current = self.settings.current.and_then(|c| map.get(c).copied().flatten());
         self.history = self.history.iter().filter_map(|&h| map.get(h).copied().flatten()).collect();
         let mut k = 0;
         self.entries.retain(|_| {
@@ -462,6 +646,7 @@ impl Player {
             map[k - 1].is_some()
         });
         self.changed.clear();
+        self.number_queue();
         self.dirty = true;
     }
 
@@ -470,7 +655,10 @@ impl Player {
         self.entries.clear();
         self.roots.clear();
         self.current = None;
+        self.settings.current = None;
         self.history.clear();
+        self.queue.clear();
+        self.queue_from = None;
         self.changed.clear();
         self.dirty = true;
     }
@@ -692,6 +880,22 @@ impl Player {
     // ---------- Wiedergabe ----------
 
     pub fn play(&mut self, i: usize) -> Result<(), String> {
+        self.queue_from = None;
+        self.load(i, 0, 0.0, false)
+    }
+
+    /// Beim Start: letzten Titel an der letzten Stelle bereitstellen, angehalten. Gibt den Titel
+    /// zurück, wenn es geklappt hat.
+    pub fn resume(&mut self) -> Option<usize> {
+        let i = self.settings.current?;
+        if !self.settings.resume || self.settings.resume_pos <= 0.0 || i >= self.entries.len() {
+            return None;
+        }
+        self.load(i, self.settings.resume_subsong, self.settings.resume_pos, true).ok()?;
+        Some(i)
+    }
+
+    fn load(&mut self, i: usize, subsong: i32, pos: f64, paused: bool) -> Result<(), String> {
         let Some(entry) = self.entries.get(i) else { return Err(t("Titel nicht vorhanden").into()) };
         let path = entry.path.clone();
         let loaded = crate::archive::read(&path)
@@ -708,6 +912,15 @@ impl Player {
             }
         };
         self.apply_settings(&mut m);
+        let subsongs = m.subsongs();
+        let subsong = if subsong > 0 && subsong < subsongs && m.select_subsong(subsong) { subsong } else { 0 };
+        if pos > 0.0 {
+            m.seek(pos.min((m.duration() - 0.05).max(0.0)));
+        }
+        // Denselben Titel noch einmal: Stumm und Solo bleiben, wie sie sind
+        if self.now.as_ref().is_none_or(|n| n.path != path) || self.mix.mute.len() != m.channels().max(0) as usize {
+            self.mix = ChannelMix::new(m.channels().max(0) as usize);
+        }
         let np = NowPlaying {
             title: m.metadata("title").trim().to_string(),
             artist: m.metadata("artist").trim().to_string(),
@@ -718,11 +931,17 @@ impl Player {
             orders: m.num_orders(),
             duration: m.duration(),
             path,
+            subsongs,
+            subsong,
+            subsong_names: if subsongs > 1 { (0..subsongs).map(|k| m.subsong_name(k).trim().to_string()).collect() } else { Vec::new() },
+            channel_names: (0..m.channels()).map(|c| m.channel_name(c).trim().to_string()).collect(),
         };
         {
             let e = &mut self.entries[i];
             e.error = false;
-            e.duration = Some(np.duration);
+            if subsong == 0 {
+                e.duration = Some(np.duration);
+            }
             if e.title.is_empty() {
                 e.title = np.title.clone();
             }
@@ -734,11 +953,13 @@ impl Player {
         {
             let mut eng = lock(&self.shared);
             eng.module = Some(m);
-            eng.paused = false;
+            eng.paused = paused;
             eng.ended = false;
         }
         self.now = Some(np);
         self.current = Some(i);
+        self.touched = true;
+        self.apply_mix();
         self.request_loudness();
         self.push_dsp();
         self.dirty = true;
@@ -753,6 +974,8 @@ impl Player {
             eng.ended = false;
         }
         self.now = None;
+        self.touched = true;
+        self.dirty = true;
         if let Some(c) = self.current {
             self.changed.push(c);
         }
@@ -820,7 +1043,7 @@ impl Player {
 
     /// Kandidaten für den nächsten Titel in der Reihenfolge, in der sie versucht werden;
     /// ausgeblendete fehlen
-    fn next_order(&mut self, auto: bool) -> Vec<usize> {
+    fn next_order(&mut self, auto: bool, from: Option<usize>) -> Vec<usize> {
         let n = self.entries.len();
         let mut order: Vec<usize> = if self.settings.shuffle && n > 1 {
             // Zufällig, den aktuellen Titel nur, wenn sonst keiner da ist
@@ -832,11 +1055,11 @@ impl Player {
             v.extend(self.current);
             v
         } else {
-            let start = self.current.map_or(0, |c| c + 1).min(n);
+            let start = from.map_or(0, |c| c + 1).min(n);
             let wrap = !auto || self.settings.repeat == RepeatMode::All;
             (start..n).chain(0..if wrap { start } else { 0 }).collect()
         };
-        order.retain(|&i| !self.entries[i].missing);
+        order.retain(|&i| self.playable(i));
         order
     }
 
@@ -845,7 +1068,18 @@ impl Player {
     pub fn play_next(&mut self, auto: bool) -> Option<usize> {
         let prev = self.current;
         let mut check = Checker::default();
-        for i in self.next_order(auto) {
+        // Zuerst die Warteschlange; danach geht es dort weiter, wo die Liste vorher war
+        while let Some(i) = self.pop_queue() {
+            let from = self.queue_from.take().or_else(|| prev.and_then(|c| self.entries.get(c)).map(|e| e.path.clone()));
+            let ok = !self.hide_if_missing(i, &mut check) && self.load(i, 0, 0.0, false).is_ok();
+            self.queue_from = from;
+            if ok {
+                self.history.extend(prev);
+                return Some(i);
+            }
+        }
+        let from = self.queue_from.take().and_then(|p| self.entries.iter().position(|e| e.path == p)).or(prev);
+        for i in self.next_order(auto, from) {
             if self.hide_if_missing(i, &mut check) {
                 continue;
             }
@@ -891,7 +1125,7 @@ impl Player {
                 None => order.extend(0..n),
             }
         }
-        order.retain(|&i| !self.entries[i].missing);
+        order.retain(|&i| self.playable(i));
         let mut check = Checker::default();
         for i in order {
             if self.hide_if_missing(i, &mut check) {
@@ -915,7 +1149,15 @@ impl Player {
         crate::playtree::prune_roots(&mut self.roots, &self.entries.iter().map(|e| e.path.as_path()).collect::<Vec<_>>());
         self.settings.playlist_roots = Some(self.roots.clone());
         self.settings.playlist = self.entries.iter().map(|e| e.path.clone()).collect();
-        self.settings.current = self.current;
+        if self.touched {
+            self.settings.current = self.current;
+            (self.settings.resume_pos, self.settings.resume_subsong) = match (&self.now, self.position()) {
+                (Some(np), Some((pos, _))) => (pos, np.subsong),
+                _ => (0.0, 0),
+            };
+        }
+        self.settings.favorites = self.favorites.iter().cloned().collect();
+        self.settings.favorites.sort();
         self.settings.save();
         self.dirty = false;
         self.last_save = Instant::now();
@@ -923,7 +1165,9 @@ impl Player {
 
     /// Speichert verzögert, damit z. B. Lautstärke-Schritte nicht jedes Mal schreiben.
     pub fn autosave(&mut self) {
-        if self.dirty && self.last_save.elapsed() > Duration::from_secs(2) {
+        // Während der Wiedergabe auch die Stelle ab und zu, falls das Programm nicht normal endet
+        let place = self.settings.resume && self.last_save.elapsed() > Duration::from_secs(60) && self.is_playing();
+        if place || self.dirty && self.last_save.elapsed() > Duration::from_secs(2) {
             self.save();
         }
     }

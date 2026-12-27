@@ -37,27 +37,65 @@ pub struct AudioInfo {
     pub error: Option<String>,
 }
 
-pub fn spawn(shared: Shared, info: Arc<Mutex<AudioInfo>>) {
+/// Gewünschtes Ausgabegerät (leer = Windows-Standard)
+#[derive(Default)]
+pub struct AudioCtl {
+    wanted: Mutex<String>,
+    reopen: AtomicBool,
+}
+
+impl AudioCtl {
+    pub fn new(device: &str) -> Arc<AudioCtl> {
+        Arc::new(AudioCtl { wanted: Mutex::new(device.to_string()), ..Default::default() })
+    }
+
+    pub fn set_device(&self, device: &str) {
+        *self.wanted.lock().unwrap_or_else(|e| e.into_inner()) = device.to_string();
+        self.reopen.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Namen aller Ausgabegeräte. In einem eigenen Thread, siehe oben.
+pub fn output_devices() -> Vec<String> {
+    let list = || cpal::default_host().output_devices().map(|d| d.filter_map(|d| d.name().ok()).collect()).unwrap_or_default();
+    std::thread::spawn(list).join().unwrap_or_default()
+}
+
+/// So oft (in Sekunden) wird nachgesehen, ob ein fehlendes Wunschgerät wieder da ist
+const RETRY: u32 = 5;
+
+pub fn spawn(shared: Shared, info: Arc<Mutex<AudioInfo>>, ctl: Arc<AudioCtl>) {
     std::thread::Builder::new()
         .name("audio-output".into())
         .spawn(move || {
             let failed = Arc::new(AtomicBool::new(false));
-            let mut current: Option<(cpal::Stream, String)> = None;
+            // Strom, Gerätename und ob es das Standardgerät ist
+            let mut current: Option<(cpal::Stream, String, bool)> = None;
+            let mut waited = 0;
             loop {
                 let host = cpal::default_host();
+                let wanted = ctl.wanted.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let default_name = host.default_output_device().and_then(|d| d.name().ok());
-                let need_reopen = match (&current, &default_name) {
+                let mut need_reopen = match (&current, &default_name) {
                     (None, _) => true,
-                    (Some((_, name)), Some(def)) => name != def,
-                    (Some(_), None) => false,
-                } || failed.swap(false, Ordering::SeqCst);
+                    // Windows-Standard gewechselt?
+                    (Some((_, name, true)), Some(def)) => name != def,
+                    _ => false,
+                } | failed.swap(false, Ordering::SeqCst)
+                    | ctl.reopen.swap(false, Ordering::SeqCst);
+                // Spielt ersatzweise über das Standardgerät: ist das gewünschte wieder da?
+                waited += 1;
+                if !need_reopen && waited >= RETRY && !wanted.is_empty() && matches!(&current, Some((_, name, true)) if *name != wanted) {
+                    waited = 0;
+                    need_reopen = find(&host, &wanted).is_some();
+                }
 
                 if need_reopen {
                     drop(current.take());
                     let mut i = info.lock().unwrap_or_else(|e| e.into_inner());
-                    match open(&host, shared.clone(), failed.clone()) {
-                        Ok((stream, new_info)) => {
-                            current = Some((stream, new_info.device.clone()));
+                    match open(&host, &wanted, shared.clone(), failed.clone()) {
+                        Ok((stream, new_info, is_default)) => {
+                            current = Some((stream, new_info.device.clone(), is_default));
                             *i = new_info;
                         }
                         Err(e) => {
@@ -66,14 +104,26 @@ pub fn spawn(shared: Shared, info: Arc<Mutex<AudioInfo>>) {
                     }
                     drop(i);
                 }
-                std::thread::sleep(Duration::from_millis(1000));
+                // Eine Änderung der Einstellung wirkt gleich, alles andere im Sekundentakt
+                for _ in 0..10 {
+                    if ctl.reopen.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
         })
         .expect("Audio-Thread konnte nicht gestartet werden");
 }
 
-fn open(host: &cpal::Host, shared: Shared, failed: Arc<AtomicBool>) -> Result<(cpal::Stream, AudioInfo), String> {
-    let device = host.default_output_device().ok_or(t("Kein Audioausgabegerät gefunden"))?;
+fn find(host: &cpal::Host, name: &str) -> Option<cpal::Device> {
+    host.output_devices().ok()?.find(|d| d.name().is_ok_and(|n| n == name))
+}
+
+fn open(host: &cpal::Host, wanted: &str, shared: Shared, failed: Arc<AtomicBool>) -> Result<(cpal::Stream, AudioInfo, bool), String> {
+    let chosen = if wanted.is_empty() { None } else { find(host, wanted) };
+    let is_default = chosen.is_none();
+    let device = chosen.or_else(|| host.default_output_device()).ok_or(t("Kein Audioausgabegerät gefunden"))?;
     let name = device.name().unwrap_or_else(|_| t("Unbekanntes Gerät").into());
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let fmt = supported.sample_format();
@@ -95,6 +145,7 @@ fn open(host: &cpal::Host, shared: Shared, failed: Arc<AtomicBool>) -> Result<(c
             format: format!("{fmt:?}").to_uppercase(),
             error: None,
         },
+        is_default,
     ))
 }
 

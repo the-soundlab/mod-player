@@ -1,9 +1,9 @@
 //! Übersetzungen für `ui.rs`, `player.rs`, `audio.rs`, `archive.rs` und `openmpt.rs`
 //!
 //! Zugriffstasten auf Englisch, je Menü oder Fenster eindeutig:
-//! Hauptfenster F P S V H (Menüleiste) und R A T N I U E L O; Datei F O P R E C I T H X;
-//! Wiedergabe P S N R F W G I E C H L Q M; Klang S P M C I W O; Ansicht L S I C P F G;
-//! Kontextmenü P X S R; Klangeinstellungen P B M T S I D N A C V R L G E H.
+//! Hauptfenster F P S V H (Menüleiste) und R A T N I U E L O; Datei F O P N Q V R E C I T H X;
+//! Wiedergabe P S N R F W G I B E C H L Q M U; Klang S N U P M C I W O; Ansicht L S I C P V F G;
+//! Kontextmenü P N V X S R; Klangeinstellungen P B M T S I D N A C V R L G E H.
 
 pub const PAIRS: &[(&str, &str)] = &[
     // Menüleiste
@@ -109,7 +109,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Sinc mit &8 Stützstellen", "Sinc with &8 Taps"),
     ("&Kubisch", "&Cubic"),
     ("&Linear", "&Linear"),
-    ("&Keine (knackig wie alte Tracker)", "&None (crisp like old trackers)"),
+    ("Kei&ne (knackig wie alte Tracker)", "&None (crisp like old trackers)"),
     ("&Mono (0 %)", "&Mono (0 %)"),
     ("&Original (100 %)", "&Original (100 %)"),
     ("&Breiter (150 %)", "&Wider (150 %)"),
@@ -133,6 +133,109 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("Sp&rache (Language)", "Lan&guage (Sprache)"),
     ("Sprache der Oberfläche, wirkt nach einem Neustart", "Language of the user interface, takes effect after a restart"),
     ("Wie &Windows", "Same as &Windows"),
+    // Favoriten und Warteschlange
+    ("Als &Nächstes spielen\tCtrl+Shift+P", "Play &Next\tCtrl+Shift+P"),
+    (
+        "Stellt den ausgewählten Titel in die Warteschlange oder nimmt ihn heraus",
+        "Puts the selected track into the queue or takes it out",
+    ),
+    ("&Warteschlange leeren", "Clear &Queue"),
+    (
+        "Nimmt alle Titel aus der Warteschlange; sie bleiben in der Liste",
+        "Takes all tracks out of the queue; they stay in the list",
+    ),
+    ("Fa&vorit an oder aus\tCtrl+D", "Fa&vourite On or Off\tCtrl+D"),
+    (
+        "Macht den ausgewählten Titel zum Favoriten oder nimmt das zurück",
+        "Makes the selected track a favourite or takes that back",
+    ),
+    ("Nur &Favoriten\tCtrl+Shift+D", "Fa&vourites Only\tCtrl+Shift+D"),
+    ("Zeigt und spielt nur Favoriten", "Shows and plays favourites only"),
+    ("Favorit", "favourite"),
+    ("Warteschlange {}", "queue {}"),
+    ("„{}“ ist jetzt ein Favorit.", "“{}” is a favourite now."),
+    ("„{}“ ist kein Favorit mehr.", "“{}” is no longer a favourite."),
+    ("{} Titel sind jetzt Favoriten.", "{} tracks are favourites now."),
+    ("{} Titel sind keine Favoriten mehr.", "{} tracks are no longer favourites."),
+    (
+        "Nur Favoriten: noch keine da. Strg+D macht den ausgewählten Titel zum Favoriten.",
+        "Favourites only: there are none yet. Ctrl+D makes the selected track a favourite.",
+    ),
+    ("Nur Favoriten, 1 Titel", "Favourites only, 1 track"),
+    ("Nur Favoriten, {} Titel", "Favourites only, {} tracks"),
+    ("Alle Titel", "All tracks"),
+    ("„{}“ kommt als Nächstes.", "“{}” plays next."),
+    ("„{}“ kommt an Stelle {}.", "“{}” is number {} in the queue."),
+    ("„{}“ aus der Warteschlange genommen.", "“{}” taken out of the queue."),
+    ("{} Titel in die Warteschlange gestellt.", "{} tracks put into the queue."),
+    ("{} Titel aus der Warteschlange genommen.", "{} tracks taken out of the queue."),
+    ("Die Warteschlange ist leer.", "The queue is empty."),
+    ("Warteschlange geleert.", "Queue cleared."),
+    // Weitermachen beim Start
+    ("&Beim Start an der letzten Stelle weitermachen", "Res&ume at the Last Position on Start"),
+    (
+        "Stellt den letzten Titel beim Start angehalten bereit; Strg+P spielt weiter",
+        "Loads the last track paused at the start of the program; Ctrl+P continues",
+    ),
+    ("Weitermachen beim Start an", "Resume on start on"),
+    ("Weitermachen beim Start aus", "Resume on start off"),
+    ("„{}“ steht bei {} bereit, Strg+P spielt weiter.", "“{}” is ready at {}, Ctrl+P continues."),
+    // Unterlieder
+    ("Unterlie&der", "Su&bsongs"),
+    ("Manche Module enthalten mehrere Stücke", "Some modules contain several pieces"),
+    ("&Auswählen …\tCtrl+U", "&Choose …\tCtrl+U"),
+    ("&Nächstes Unterlied\tCtrl+N", "&Next Subsong\tCtrl+N"),
+    ("&Voriges Unterlied\tCtrl+Shift+N", "&Previous Subsong\tCtrl+Shift+N"),
+    ("Alle nacheinander &spielen", "Play &All in Turn"),
+    (
+        "Spielt am Ende eines Unterlieds das nächste, dann erst den nächsten Titel",
+        "Plays the next subsong at the end of one, and the next track only after the last",
+    ),
+    ("Alle Unterlieder nacheinander", "All subsongs in turn"),
+    ("Nur das erste oder gewählte Unterlied", "Only the first or the chosen subsong"),
+    ("Unterlied {}, {}", "Subsong {}, {}"),
+    ("Unterlied {}", "Subsong {}"),
+    ("Unterlied", "Subsong"),
+    ("Unterlied wählen", "Choose Subsong"),
+    ("&Unterlieder:", "&Subsongs:"),
+    (", {} Unterlieder", ", {} subsongs"),
+    ("Dieser Titel hat keine Unterlieder.", "This track has no subsongs."),
+    // Kanäle
+    ("K&anäle stumm oder solo …\tCtrl+M", "Mute or Solo Cha&nnels …\tCtrl+M"),
+    (
+        "Kanäle des laufenden Titels stummschalten oder einzeln hören",
+        "Mute channels of the current track or hear them alone",
+    ),
+    ("&Kanäle (M stumm, S solo, Leertaste Pause):", "&Channels (M mute, S solo, Space pause):"),
+    ("Kanal", "Channel"),
+    ("Name", "Name"),
+    ("Zustand", "State"),
+    ("Kanal {}", "Channel {}"),
+    ("Stu&mm", "&Mute"),
+    ("S&olo", "S&olo"),
+    ("&Alle wieder hören", "Hear &All Again"),
+    ("Schl&ießen", "Clo&se"),
+    ("solo", "solo"),
+    ("stumm", "muted"),
+    ("aus wegen Solo", "off because of solo"),
+    ("Alle Kanäle sind wieder zu hören.", "All channels are audible again."),
+    ("Kein Kanal ausgewählt.", "No channel selected."),
+    ("Kanal {} solo", "Channel {} solo"),
+    ("Kanal {} nicht mehr solo", "Channel {} no longer solo"),
+    ("Kanal {} stumm", "Channel {} muted"),
+    ("Kanal {} nicht mehr stumm", "Channel {} no longer muted"),
+    (
+        "Nicht alle Kanäle sind zu hören. Das gilt bis zum nächsten Titel.",
+        "Not all channels are audible. This lasts until the next track.",
+    ),
+    // Ausgabegerät
+    ("A&usgabegerät …", "O&utput Device …"),
+    ("Über welches Gerät gespielt wird", "Which device the sound comes from"),
+    ("Ausgabegerät", "Output Device"),
+    ("&Ausgabegerät:", "&Output device:"),
+    ("Standardgerät von Windows", "Windows default device"),
+    ("{} (nicht angeschlossen)", "{} (not connected)"),
+    ("Ausgabegerät: {}", "Output device: {}"),
     // Hilfe
     ("&Tastenkürzel\tF1", "&Keyboard Shortcuts\tF1"),
     ("Ü&ber MOD Player", "&About MOD Player"),

@@ -37,6 +37,9 @@ const ID_CLEAR: i32 = 6006;
 const ID_IMPORT: i32 = 6007;
 const ID_EXPORT: i32 = 6008;
 const ID_REFRESH: i32 = 6009;
+const ID_FAVORITE: i32 = 6019;
+const ID_QUEUE: i32 = 6040;
+const ID_QUEUE_CLEAR: i32 = 6041;
 /// Eine ins Fenster gezogene Wiedergabeliste (`App::dropped_list`) einlesen
 const ID_DROPPED_LIST: i32 = 6018;
 
@@ -56,6 +59,11 @@ const ID_SHUFFLE: i32 = 6024;
 const ID_VOL_UP: i32 = 6030;
 const ID_VOL_DOWN: i32 = 6031;
 const ID_MUTE: i32 = 6032;
+const ID_RESUME: i32 = 6033;
+const ID_SUBSONG_PICK: i32 = 6034;
+const ID_SUBSONG_NEXT: i32 = 6035;
+const ID_SUBSONG_PREV: i32 = 6036;
+const ID_SUBSONGS_ALL: i32 = 6037;
 
 const ID_INTERP: i32 = 6100;
 const ID_STEREO: i32 = 6120;
@@ -68,6 +76,8 @@ const ID_PROFILE_ORIGINAL: i32 = 6172;
 const ID_PROFILE_CUSTOM: i32 = 6173;
 const ID_NORMALIZE: i32 = 6174;
 const ID_CROSSFEED: i32 = 6175;
+const ID_CHANNELS: i32 = 6176;
+const ID_DEVICE: i32 = 6177;
 
 const ID_FOCUS_LIST: i32 = 6200;
 const ID_FOCUS_SEARCH: i32 = 6201;
@@ -75,6 +85,7 @@ const ID_FOCUS_INFO: i32 = 6202;
 const ID_SHOW_CURRENT: i32 = 6203;
 const ID_VIEW_PATTERN: i32 = 6204;
 const ID_TREE_FULL_PATHS: i32 = 6205;
+const ID_ONLY_FAVORITES: i32 = 6206;
 /// Sprache der Oberfläche (Reihenfolge wie `LANGUAGES`)
 const ID_LANGUAGE: i32 = 6210;
 // Sortieren im Kontextmenü der Titelliste (Reihenfolge wie `SORTS`)
@@ -94,7 +105,7 @@ const INTERPOLATION: [(i32, &str); 5] = [
     (8, tl!("Sinc mit &8 Stützstellen")),
     (4, tl!("&Kubisch")),
     (2, tl!("&Linear")),
-    (1, tl!("&Keine (knackig wie alte Tracker)")),
+    (1, tl!("Kei&ne (knackig wie alte Tracker)")),
 ];
 const STEREO: [(i32, &str); 7] = [
     (0, tl!("&Mono (0 %)")),
@@ -139,6 +150,9 @@ Ctrl+T: change repeat mode (off, whole list, current track)
 Ctrl+H: shuffle on or off
 F9 and F8: louder and quieter
 F7: mute
+Ctrl+U: choose a subsong; Ctrl+N and Ctrl+Shift+N: next and previous subsong. Some modules contain several pieces.
+Ctrl+M: mute channels or hear them alone (in the list: M mute, S solo)
+At the next start the player offers the last track at the last position, paused; Ctrl+P continues. The Playback menu has a switch for it.
 The media keys of the keyboard work while the window is active.
 
 Track list
@@ -147,6 +161,8 @@ Folders are labelled with their name only; View, Show Full Folder Paths in the T
 Right and left arrow: expand and collapse folders, asterisk on the numeric keypad: expand all
 Enter: play the track, on a folder its first track
 Del: remove the track from the list, on a folder all its tracks after a question (the files are kept)
+Ctrl+D: make the track a favourite or take it back, Ctrl+Shift+D: show and play favourites only
+Ctrl+Shift+P: play next. The track goes to the end of the queue; press again to take it out. After the queue the list continues where it was.
 F5: refresh the list. Tracks whose file is currently missing (for example on a USB stick) are hidden and stay saved; F5 shows them again as soon as they are back.
 Context menu key or Shift+F10: more actions
 
@@ -173,6 +189,7 @@ Ctrl+K: sound settings (equalizer, reverb, loudness levelling, tempo, pitch)
 In the Sound menu, Profile: “Like in the Video” or “Original”.
 Amiga MODs have their own values for stereo width and interpolation (Sound menu, MOD Files).
 
+Sound menu, Output Device: play through a particular device instead of the Windows default. If it is missing, the default device steps in until it is back.
 The language can be changed in the View menu.
 The status bar shows title and position (in NVDA read it with NVDA+End).";
 
@@ -189,6 +206,9 @@ Strg+T: Wiederholung umschalten (aus, ganze Liste, aktueller Titel)
 Strg+H: Zufällige Reihenfolge ein oder aus
 F9 und F8: Lauter und leiser
 F7: Stumm
+Strg+U: Unterlied wählen; Strg+N und Strg+Umschalt+N: nächstes und voriges Unterlied. Manche Module enthalten mehrere Stücke.
+Strg+M: Kanäle stummschalten oder einzeln hören (in der Liste: M stumm, S solo)
+Beim nächsten Start steht der letzte Titel an der letzten Stelle bereit, angehalten; Strg+P spielt weiter. Abschaltbar im Menü Wiedergabe.
 Medientasten der Tastatur funktionieren, solange das Fenster aktiv ist.
 
 Titelliste
@@ -197,6 +217,8 @@ Ordner heißen nur wie ihr Ordner; volle Pfade zeigt auf Wunsch Ansicht, Volle O
 Pfeil rechts und links: Ordner auf- und zuklappen, Stern auf dem Ziffernblock: alle aufklappen
 Eingabetaste: Titel abspielen, auf einem Ordner seinen ersten Titel
 Entf: Titel aus der Liste entfernen, auf einem Ordner alle Titel darin nach Rückfrage (die Dateien bleiben erhalten)
+Strg+D: Titel zum Favoriten machen oder zurücknehmen, Strg+Umschalt+D: nur Favoriten zeigen und spielen
+Strg+Umschalt+P: Als Nächstes spielen. Der Titel kommt ans Ende der Warteschlange; noch einmal nimmt ihn heraus. Danach geht es in der Liste dort weiter, wo sie war.
 F5: Liste aktualisieren. Titel, deren Datei gerade fehlt (zum Beispiel auf einem USB-Stick), sind ausgeblendet und bleiben gespeichert; F5 zeigt sie wieder, sobald sie da sind.
 Kontextmenütaste oder Umschalt+F10: weitere Aktionen
 
@@ -223,8 +245,11 @@ Strg+K: Klangeinstellungen (Equalizer, Hall, Lautstärkeausgleich, Tempo, Tonhö
 Im Menü Klang, Profil: „Wie im Video“ oder „Original“.
 Amiga-MODs haben eigene Werte für Stereobreite und Interpolation (Menü Klang, MOD-Dateien).
 
+Menü Klang, Ausgabegerät: über ein bestimmtes Gerät statt über das Standardgerät von Windows spielen. Fehlt es, springt das Standardgerät ein, bis es wieder da ist.
 Die Sprache lässt sich im Menü Ansicht umstellen.
 Die Statusleiste nennt Titel und Position (in NVDA mit NVDA+Ende vorlesen).";
+
+mod extras;
 
 type AppRc = Rc<RefCell<App>>;
 
@@ -262,6 +287,9 @@ struct Menus {
     profile: [MenuItem; 3],
     normalize: MenuItem,
     crossfeed: MenuItem,
+    resume: MenuItem,
+    subsongs_all: MenuItem,
+    only_favorites: MenuItem,
 }
 
 struct App {
@@ -292,6 +320,8 @@ struct App {
     sound_info: Option<StaticText>,
     sound_info_text: String,
     timer: Option<Timer<Frame>>,
+    /// Beim Start bereitgestellter Titel, noch nicht angesagt
+    resumed: Option<(usize, Instant)>,
 }
 
 fn with<R>(rc: &AppRc, f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -350,6 +380,9 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&file, ID_ADD_FOLDER, t("&Ordner hinzufügen …\tCtrl+Shift+O"), t("Einen Ordner samt Unterordnern hinzufügen"));
     file.append_separator();
     item(&file, ID_PLAY_SELECTED, t("Ausgewählten Titel &abspielen"), t("Auch mit der Eingabetaste in der Titelliste"));
+    item(&file, ID_QUEUE, t("Als &Nächstes spielen\tCtrl+Shift+P"), t("Stellt den ausgewählten Titel in die Warteschlange oder nimmt ihn heraus"));
+    item(&file, ID_QUEUE_CLEAR, t("&Warteschlange leeren"), t("Nimmt alle Titel aus der Warteschlange; sie bleiben in der Liste"));
+    item(&file, ID_FAVORITE, t("Fa&vorit an oder aus\tCtrl+D"), t("Macht den ausgewählten Titel zum Favoriten oder nimmt das zurück"));
     item(&file, ID_REMOVE, t("Ausgewählte Titel ent&fernen"), t("Auch mit Entf in der Titelliste; die Dateien bleiben erhalten"));
     item(&file, ID_REVEAL, t("Im &Explorer zeigen"), t("Öffnet den Ordner des ausgewählten Titels"));
     item(&file, ID_CLEAR, t("Liste &leeren …"), t("Entfernt alle Titel aus der Liste"));
@@ -375,6 +408,18 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&play, ID_BACKWARD, t("&Zurückspulen (10 Sekunden)\tCtrl+Shift+B"), "");
     item(&play, ID_GOTO, t("Gehe zu &Position …\tCtrl+G"), t("Springt zu einer eingegebenen Zeit"));
     item(&play, ID_SAY_STATUS, t("Was läuft &gerade?\tCtrl+Shift+I"), t("Sagt Titel, Zustand und Position an"));
+    let sub = Menu::builder().build();
+    item(&sub, ID_SUBSONG_PICK, t("&Auswählen …\tCtrl+U"), "");
+    item(&sub, ID_SUBSONG_NEXT, t("&Nächstes Unterlied\tCtrl+N"), "");
+    item(&sub, ID_SUBSONG_PREV, t("&Voriges Unterlied\tCtrl+Shift+N"), "");
+    let subsongs_all = checkable(
+        &sub,
+        ID_SUBSONGS_ALL,
+        t("Alle nacheinander &spielen"),
+        t("Spielt am Ende eines Unterlieds das nächste, dann erst den nächsten Titel"),
+        ItemKind::Check,
+    );
+    let _ = play.append_submenu(sub, t("Unterlie&der"), t("Manche Module enthalten mehrere Stücke"));
     play.append_separator();
     let rep = Menu::builder().build();
     let repeat = [
@@ -389,9 +434,19 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&play, ID_VOL_UP, t("&Lauter\tF9"), "");
     item(&play, ID_VOL_DOWN, t("L&eiser\tF8"), "");
     let mute = checkable(&play, ID_MUTE, t("Stu&mm\tF7"), "", ItemKind::Check);
+    play.append_separator();
+    let resume = checkable(
+        &play,
+        ID_RESUME,
+        t("&Beim Start an der letzten Stelle weitermachen"),
+        t("Stellt den letzten Titel beim Start angehalten bereit; Strg+P spielt weiter"),
+        ItemKind::Check,
+    );
 
     let sound = Menu::builder().build();
     item(&sound, ID_SOUND_DIALOG, t("&Klangeinstellungen …\tCtrl+K"), t("Equalizer, Hall, Lautstärkeausgleich, Tempo und mehr"));
+    item(&sound, ID_CHANNELS, t("K&anäle stumm oder solo …\tCtrl+M"), t("Kanäle des laufenden Titels stummschalten oder einzeln hören"));
+    item(&sound, ID_DEVICE, t("A&usgabegerät …"), t("Über welches Gerät gespielt wird"));
     let profile_menu = Menu::builder().build();
     let profile = [
         checkable(
@@ -466,6 +521,8 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&view, ID_SHOW_CURRENT, t("Aktuellen Titel in der Liste &zeigen\tCtrl+J"), "");
     view.append_separator();
     let pattern = checkable(&view, ID_VIEW_PATTERN, t("&Pattern- und Pegelanzeige"), "", ItemKind::Check);
+    let only_favorites =
+        checkable(&view, ID_ONLY_FAVORITES, t("Nur &Favoriten\tCtrl+Shift+D"), t("Zeigt und spielt nur Favoriten"), ItemKind::Check);
     let full_paths = checkable(
         &view,
         ID_TREE_FULL_PATHS,
@@ -493,7 +550,7 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
         .build();
     frame.set_menu_bar(bar);
 
-    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed }
+    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed, resume, subsongs_all, only_favorites }
 }
 
 pub fn run(args: Vec<PathBuf>) {
@@ -675,6 +732,7 @@ fn build(args: Vec<PathBuf>) {
         sound_info: None,
         sound_info_text: String::new(),
         timer: None,
+        resumed: None,
     };
     let rc: AppRc = Rc::new(RefCell::new(app));
 
@@ -788,6 +846,8 @@ fn build(args: Vec<PathBuf>) {
             // Ordner entfernen; bei einem Titel sortiert „Sortieren“ seinen Ordner
             let mut menu = Menu::builder().build();
             item(&menu, ID_PLAY_SELECTED, t("&Abspielen"), "");
+            item(&menu, ID_QUEUE, t("Als &Nächstes spielen\tCtrl+Shift+P"), "");
+            item(&menu, ID_FAVORITE, t("Fa&vorit an oder aus\tCtrl+D"), "");
             item(&menu, ID_REVEAL, t("Im E&xplorer zeigen"), "");
             let _ = menu.append_submenu(sort_menu(&by, desc), t("&Sortieren"), "");
             menu.append_separator();
@@ -858,6 +918,11 @@ fn build(args: Vec<PathBuf>) {
         if !args.is_empty() {
             let r = a.p.add_paths(&args);
             a.after_add(r, true);
+        } else if let Some(i) = a.p.resume() {
+            a.refresh_changed_rows();
+            a.show_now_playing();
+            a.select_entry(i);
+            a.resumed = Some((i, Instant::now()));
         }
         a.update_status_bar();
     });
@@ -1062,6 +1127,9 @@ fn dispatch(rc: &AppRc, frame: Frame, id: i32) {
             }
         }
         ID_SOUND_DIALOG | ID_PROFILE_CUSTOM => sound_dialog(rc, frame),
+        ID_DEVICE => extras::device_dialog(rc, frame),
+        ID_CHANNELS => extras::channels_dialog(rc, frame),
+        ID_SUBSONG_PICK => extras::subsong_dialog(rc, frame),
         ID_ABOUT => message_box(frame, &about_text(), t("Über MOD Player")),
         ID_EXIT => frame.close(false),
         _ => {
@@ -1566,7 +1634,7 @@ impl App {
     /// Steht der Titel in der Liste (vorhanden und von der Suche nicht ausgeblendet)?
     fn is_visible(&self, e: &Entry) -> bool {
         let needle = self.filter.trim().to_lowercase();
-        !e.missing && (needle.is_empty() || e.name.to_lowercase().contains(&needle) || e.title.to_lowercase().contains(&needle))
+        !e.missing && (!self.p.settings.only_favorites || e.favorite) && (needle.is_empty() || e.name.to_lowercase().contains(&needle) || e.title.to_lowercase().contains(&needle))
     }
 
     /// Fehlende Titel aus- und wieder vorhandene einblenden
@@ -1615,6 +1683,8 @@ impl App {
             e.title.clone(),
             e.duration.map(fmt_time).unwrap_or_default(),
             e.ext.clone(),
+            if e.favorite { t("Favorit").to_string() } else { String::new() },
+            if e.queue > 0 { tf!("Warteschlange {}", e.queue) } else { String::new() },
             self.entry_status(i).to_string(),
         ];
         parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
@@ -1772,6 +1842,9 @@ impl App {
                 if !np.artist.is_empty() {
                     text += &tf!(" von {}", np.artist);
                 }
+                if np.subsongs > 1 {
+                    text += &tf!(", {} Unterlieder", np.subsongs);
+                }
             }
             self.announce(&text);
         }
@@ -1888,6 +1961,26 @@ impl App {
                 self.m.shuffle.check(on);
                 self.announce(if on { t("Zufällige Reihenfolge an") } else { t("Zufällige Reihenfolge aus") });
             }
+            ID_RESUME => {
+                let on = !self.p.settings.resume;
+                self.p.settings.resume = on;
+                self.p.mark_dirty();
+                self.m.resume.check(on);
+                self.announce(if on { t("Weitermachen beim Start an") } else { t("Weitermachen beim Start aus") });
+            }
+            ID_SUBSONG_NEXT => self.step_subsong(1),
+            ID_SUBSONG_PREV => self.step_subsong(-1),
+            ID_SUBSONGS_ALL => {
+                let on = !self.p.settings.subsongs_all;
+                self.p.settings.subsongs_all = on;
+                self.p.mark_dirty();
+                self.m.subsongs_all.check(on);
+                self.announce(if on { t("Alle Unterlieder nacheinander") } else { t("Nur das erste oder gewählte Unterlied") });
+            }
+            ID_FAVORITE => self.toggle_favorite(),
+            ID_ONLY_FAVORITES => self.toggle_only_favorites(),
+            ID_QUEUE => self.toggle_queue(),
+            ID_QUEUE_CLEAR => self.clear_queue(),
             ID_VOL_UP => self.step_volume(5),
             ID_VOL_DOWN => self.step_volume(-5),
             ID_MUTE => {
@@ -2029,6 +2122,9 @@ impl App {
         self.m.amiga[k].check(true);
         self.m.pattern.check(s.show_pattern);
         self.m.full_paths.check(s.tree_full_paths);
+        self.m.resume.check(s.resume);
+        self.m.subsongs_all.check(s.subsongs_all);
+        self.m.only_favorites.check(s.only_favorites);
     }
 
     fn apply_pattern_visibility(&mut self) {
@@ -2056,6 +2152,9 @@ impl App {
             self.announce(t("Es läuft kein Titel."));
             return;
         };
+        if !self.ptree.has_entry(c) && self.p.settings.only_favorites && !self.p.entries[c].favorite {
+            self.toggle_only_favorites();
+        }
         if !self.ptree.has_entry(c) && !self.filter.is_empty() {
             // Suche leeren, damit der Titel sichtbar wird
             self.filter.clear();
@@ -2101,6 +2200,7 @@ impl App {
                 line(t("Kanäle"), &np.channels.to_string());
                 line("Orders", &np.orders.to_string());
                 line(t("Dauer"), &fmt_time(np.duration));
+                line(t("Unterlied"), &self.subsong_info());
                 line(t("Pfad"), &np.path.display().to_string());
                 info += t("\nNachricht und Samplenamen:\n");
                 let msg = np.message.replace("\r\n", "\n").replace('\r', "\n");
@@ -2369,12 +2469,22 @@ impl App {
                 if let Some(c) = self.p.current {
                     self.play_entry(c, false, false);
                 }
+            } else if self.next_subsong_at_end() {
+                // Dasselbe Modul, nächstes Unterlied
             } else if self.p.play_next(true).is_some() {
                 self.after_track_change(false, true);
             } else {
                 self.refresh_changed_rows();
                 self.show_now_playing();
                 self.message(t("Ende der Titelliste."), true);
+            }
+        }
+
+        // Erst ansagen, wenn das Fenster steht und der Bildschirmleser es vorgelesen hat
+        if let Some((i, _)) = self.resumed.take_if(|r| r.1.elapsed() > Duration::from_millis(1500)) {
+            if let (true, Some((pos, _)), Some(e)) = (self.p.loaded() == Some(i) && self.p.is_paused(), self.p.position(), self.p.entries.get(i)) {
+                let text = tf!("„{}“ steht bei {} bereit, Strg+P spielt weiter.", e.display_title(), speak_time(pos));
+                self.message(&text, true);
             }
         }
 
