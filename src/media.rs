@@ -218,3 +218,44 @@ mod tests {
         }
     }
 }
+
+/// Ist das eigene Fenster aktiv, kann dieselbe Taste zweimal ankommen: als Tastendruck (`own`)
+/// und über die Mediensteuerung von Windows. Dann zählt nur die erste Meldung.
+#[derive(Default)]
+pub struct Echo(Option<(i32, bool, std::time::Instant)>);
+
+impl Echo {
+    /// Soll die Taste `id` ausgeführt werden?
+    pub fn accept(&mut self, id: i32, own: bool, now: std::time::Instant) -> bool {
+        let twice = self.0.is_some_and(|(last, o, t)| last == id && o != own && now.duration_since(t).as_millis() < 500);
+        self.0 = if twice { None } else { Some((id, own, now)) };
+        !twice
+    }
+}
+
+#[cfg(test)]
+mod echo_tests {
+    use super::Echo;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_key_reported_twice_counts_once() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        // Beide Reihenfolgen: nur die erste Meldung zählt, der nächste Druck wieder
+        for first in [true, false] {
+            let mut e = Echo::default();
+            assert!(e.accept(1, first, at(0)));
+            assert!(!e.accept(1, !first, at(80)));
+            assert!(e.accept(1, first, at(200)));
+            assert!(!e.accept(1, !first, at(260)));
+        }
+        // Schnelles mehrfaches Drücken aus derselben Quelle zählt jedes Mal
+        let mut e = Echo::default();
+        assert!((0..4).all(|k| e.accept(1, false, at(k * 100))));
+        // Andere Taste oder zu lange her: kein Echo
+        let mut e = Echo::default();
+        assert!(e.accept(1, true, at(0)) && e.accept(2, false, at(50)));
+        assert!(e.accept(2, true, at(600)));
+    }
+}

@@ -344,7 +344,7 @@ struct App {
     media_title: (String, String),
     media_time: Option<(Instant, f64)>,
     /// Letzte Medientaste: Befehl, ob sie im eigenen Fenster ankam, Zeit
-    media_last: Option<(i32, bool, Instant)>,
+    media_echo: media::Echo,
 }
 
 fn with<R>(rc: &AppRc, f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -771,7 +771,7 @@ fn build(args: Vec<PathBuf>) {
         media_status: Default::default(),
         media_title: Default::default(),
         media_time: None,
-        media_last: None,
+        media_echo: media::Echo::default(),
     };
     let rc: AppRc = Rc::new(RefCell::new(app));
 
@@ -2188,17 +2188,12 @@ impl App {
 
     // ---------- Medientasten ----------
 
-    /// Eine Medientaste ausführen. Ist das eigene Fenster aktiv, kann dieselbe Taste zweimal
-    /// ankommen: als Tastendruck (`own`) und über die Mediensteuerung von Windows. Dann zählt
-    /// nur die erste Meldung.
+    /// Eine Medientaste ausführen: als Tastendruck im eigenen Fenster (`own`) oder über die
+    /// Mediensteuerung von Windows
     fn media_key(&mut self, id: i32, own: bool) {
-        let twice = self.media_last.is_some_and(|(last, o, t)| last == id && o != own && t.elapsed() < Duration::from_millis(500));
-        if twice {
-            self.media_last = None;
-            return;
+        if self.media_echo.accept(id, own, Instant::now()) {
+            self.command(id);
         }
-        self.media_last = Some((id, own, Instant::now()));
-        self.command(id);
     }
 
     /// Tasten der Mediensteuerung ausführen und ihr Titel, Zustand und Position melden
