@@ -28,15 +28,24 @@ fn pick(frame: Frame, title: &str, label: &str, items: &[String], selected: usiz
 
 /// Knöpfe OK (Vorgabe) und Abbrechen unten anfügen
 fn add_ok_cancel(dlg: &Dialog, root: &BoxSizer) {
+    let ok = add_buttons(dlg, root, "OK");
+    let dlg = *dlg;
+    ok.on_click(move |_| dlg.end_modal(ID_OK));
+}
+
+/// Vorgabeknopf mit eigener Beschriftung und Abbrechen; was der Vorgabeknopf tut, legt der
+/// Aufrufer fest
+pub(super) fn add_buttons(dlg: &Dialog, root: &BoxSizer, label: &str) -> Button {
     let dip = |v: i32| dlg.from_dip_int(v);
     let row = BoxSizer::builder(Orientation::Horizontal).build();
-    let ok = Button::builder(dlg).with_id(ID_OK).with_label("OK").build();
-    let cancel = Button::builder(dlg).with_id(ID_CANCEL).with_label(t("Abbrechen")).build();
+    let ok = Button::builder(dlg).with_label(label).build();
+    let cancel = Button::builder(dlg).with_id(ID_CANCEL).with_label(t(if label == "OK" { "Abbrechen" } else { "Schließen" })).build();
     ok.set_default();
     row.add_stretch_spacer(1);
     row.add(&ok, 0, SizerFlag::Right, dip(6));
     row.add(&cancel, 0, SizerFlag::empty(), 0);
     root.add_sizer(&row, 0, SizerFlag::Expand | SizerFlag::All, dip(10));
+    ok
 }
 
 // ---------- Ausgabegerät ----------

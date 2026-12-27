@@ -36,6 +36,10 @@ pub struct Settings {
     pub subsongs_all: bool,
     /// Ausgabegerät (leer = Windows-Standard)
     pub audio_device: String,
+    /// Medientasten und Kopfhörertasten auch im Hintergrund
+    pub media_keys: bool,
+    /// Zuletzt gewählte Werte des Exportdialogs
+    pub export: crate::export::ExportSettings,
     pub volume: f32,
     /// 0 = libopenmpt-Standard, 1/2/4/8 = Filterlänge (alle Formate außer MOD)
     pub interpolation: i32,
@@ -103,6 +107,8 @@ impl Default for Settings {
             only_favorites: false,
             subsongs_all: false,
             audio_device: String::new(),
+            media_keys: true,
+            export: Default::default(),
             volume: 0.8,
             interpolation: 0,
             stereo_separation: 100,

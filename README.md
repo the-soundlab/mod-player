@@ -39,11 +39,13 @@ Eingabefelder und eine Liste mit Spalten.
 | Strg+Umschalt+P | Als Nächstes spielen (Warteschlange) |
 | Strg+L / Strg+E / Strg+I | Titelliste / Suchen / Info |
 | Strg+J | Aktuellen Titel in der Liste zeigen |
+| Strg+R | Pattern Zeile für Zeile lesen |
+| Strg+Umschalt+S | Als Audio speichern (WAV, FLAC, MP3) |
 | Eingabe / Entf in der Liste | Abspielen / Titel entfernen (auf einem Ordner: ersten Titel abspielen / alle Titel darin nach Rückfrage entfernen) |
 | Pfeil rechts / links, Stern auf dem Ziffernblock | Ordner auf- / zuklappen, alle aufklappen |
 | F5 | Titelliste aktualisieren (ausgeblendete Titel wieder zeigen, deren Dateien wieder da sind) |
 | Strg+O / Strg+Umschalt+O | Dateien / Ordner hinzufügen |
-| Medientasten | funktionieren, solange das Fenster aktiv ist |
+| Medientasten | funktionieren auch im Hintergrund, ebenso die Tasten von Bluetooth-Kopfhörern |
 
 ## Klang
 Menü **Klang** und Dialog **Klangeinstellungen** (Strg+K), alle Änderungen sind sofort hörbar:
@@ -70,6 +72,11 @@ rendert mit Klangkette in eine WAV-Datei (32 Bit, 48 kHz).
 - Unterlieder: Enthält ein Modul mehrere Stücke, sind sie einzeln wählbar, auf Wunsch laufen alle nacheinander
 - Favoriten und Warteschlange „Als Nächstes spielen“; danach geht es in der Liste dort weiter, wo sie war
 - Kanäle stumm oder solo, um herauszuhören, wie ein Stück gebaut ist
+- Als Audio speichern: einzelne Titel, ganze Ordner, Favoriten oder die ganze Liste als WAV, FLAC oder MP3, mit den
+  Klangeinstellungen des Players oder im Originalklang; läuft im Hintergrund
+- Pattern lesen: jede Zeile in Worten mit Note, Instrument, Lautstärke und Effekt, für alle Kanäle oder einen
+- Mediensteuerung von Windows: Medientasten, Fernbedienungen und Kopfhörertasten steuern den Player auch dann, wenn
+  ein anderes Fenster aktiv ist (abschaltbar)
 - Titelliste mit Suche, Drag & Drop von Dateien und Ordnern; Songtitel und Dauer werden im Hintergrund gelesen
 - Die Titelliste ist ein Baum (`src/playtree.rs`, dieselbe Datei wie in MIDI Studio): Ordner und ZIP-Archive
   sind Knoten mit der Zahl ihrer Titel („Klassik, 12 Titel“), darunter die Titel mit Songtitel, Dauer, Format
@@ -126,11 +133,16 @@ Selbsttest ohne Oberfläche:
 - `src/player.rs`: Titelliste und Wiedergabelogik, unabhängig von der Oberfläche
 - `src/dsp.rs`: Klangkette (Equalizer, Crossfeed, Hall, Verstärkung, Limiter)
 - `src/loudness.rs`: Lautheitsmessung (LUFS) im Hintergrund
+- `src/export.rs`: Rendern und Speichern als WAV, FLAC und MP3
+- `src/patterntext.rs`: Pattern in Worten
+- `src/media.rs`: Mediensteuerung von Windows (Medien- und Kopfhörertasten)
+- `src/ui/`: Dialoge für Export, Pattern, Kanäle, Unterlieder und Ausgabegerät
+- `src/i18n.rs`, `src/i18n/t_ui.rs`: Übersetzung der Oberfläche
 - `src/a11y.rs`: Ansagen über UIA-Benachrichtigungen
 - `src/openmpt.rs`: Anbindung an die C-API von libopenmpt
 - `src/audio.rs`: Ausgabe-Thread (cpal/WASAPI), erkennt Gerätewechsel
 - `src/ipc.rs`: Einzelinstanz über lokale Loopback-Verbindung
-- `vendor/`: libopenmpt-DLLs und Import-Library, Lizenztexte, Hinweise zum Quelltext von mpg123
+- `vendor/`: libopenmpt-DLLs und Import-Library, Lizenztexte, Quelltext von LAME und Hinweise zu dem von mpg123
 - `setup/`: Installer und Deinstallation (wxDragon, wie das Setup von MIDI Studio)
 - `tools/make_dist.ps1`: baut Installer und portables ZIP; `tools/third_party_licenses.py`: Lizenzliste
 - `tools/make_icon.py`: erzeugt das Icon
@@ -140,6 +152,7 @@ Copyright 2026 the-soundlab. Der MOD Player steht unter der [Apache-Lizenz 2.0](
 verändert, muss den Inhalt der Datei [NOTICE](NOTICE) mitliefern und damit the-soundlab als Urheber nennen.
 
 Die Lizenzen der verwendeten Bibliotheken (darunter libopenmpt) stehen in
-[installer/THIRD-PARTY-LICENSES.txt](installer/THIRD-PARTY-LICENSES.txt). `openmpt-mpg123.dll` steht unter der LGPL;
+[installer/THIRD-PARTY-LICENSES.txt](installer/THIRD-PARTY-LICENSES.txt). Das Speichern als MP3 verwendet LAME
+(GNU LGPL), der Quelltext dazu liegt in [vendor/lgpl-source](vendor/lgpl-source). `openmpt-mpg123.dll` steht unter der LGPL;
 bei einer Veröffentlichung gehört das zugehörige Quellpaket mit zu den Dateien zum Herunterladen, siehe
 [vendor/lgpl-source](vendor/lgpl-source).

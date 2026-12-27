@@ -67,6 +67,13 @@ if (Test-Path $lgpl) {
     Write-Warning "$lgplName fehlt in vendor\lgpl-source. Vor einer Veröffentlichung herunterladen und mit anbieten (LGPL, siehe README.txt dort)."
 }
 
+# --- Quelltext von LAME (LGPL, statisch eingebunden) ---
+$lame = Join-Path $root 'vendor\lgpl-source\mp3lame-sys-0.2.1.crate'
+if ((Get-FileHash $lame).Hash -ne '136782b3290b236e347af0397ae6a90459b53bf648cd25cc982bf4a027621101') { throw "$lame fehlt oder hat eine falsche Prüfsumme" }
+$lameZip = Join-Path $dist "ModPlayer-$version-LAME-Quelltext.zip"
+Compress-Archive -Path $lame, (Join-Path $root 'vendor\lgpl-source\README.txt') -DestinationPath $lameZip -Force
+Write-Host "LAME-Quelltext (bei jeder Veröffentlichung mit anbieten): $lameZip"
+
 # --- Portables Paket ---
 $name = "ModPlayer-$version-portabel"
 $stage = Join-Path $dist $name

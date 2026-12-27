@@ -91,6 +91,16 @@ extern "C" {
     fn openmpt_module_get_num_channels(m: *mut RawModule) -> i32;
     fn openmpt_module_get_num_orders(m: *mut RawModule) -> i32;
     fn openmpt_module_get_pattern_num_rows(m: *mut RawModule, pattern: i32) -> i32;
+    fn openmpt_module_get_order_pattern(m: *mut RawModule, order: i32) -> i32;
+    fn openmpt_module_set_position_order_row(m: *mut RawModule, order: i32, row: i32) -> f64;
+    fn openmpt_module_get_pattern_row_channel_command(m: *mut RawModule, pattern: i32, row: i32, channel: i32, command: c_int) -> u8;
+    fn openmpt_module_format_pattern_row_channel_command(
+        m: *mut RawModule,
+        pattern: i32,
+        row: i32,
+        channel: i32,
+        command: c_int,
+    ) -> *const c_char;
     fn openmpt_module_format_pattern_row_channel(
         m: *mut RawModule,
         pattern: i32,
@@ -102,6 +112,17 @@ extern "C" {
     fn openmpt_module_ctl_set_boolean(m: *mut RawModule, ctl: *const c_char, v: c_int) -> c_int;
     fn openmpt_module_ctl_set_text(m: *mut RawModule, ctl: *const c_char, v: *const c_char) -> c_int;
     fn openmpt_module_ctl_set_floatingpoint(m: *mut RawModule, ctl: *const c_char, v: f64) -> c_int;
+}
+
+/// Teile einer Pattern-Zelle (OPENMPT_MODULE_COMMAND_…)
+#[derive(Clone, Copy)]
+pub enum Cell {
+    Note = 0,
+    Instrument = 1,
+    VolumeEffect = 2,
+    Effect = 3,
+    Volume = 4,
+    Parameter = 5,
 }
 
 pub const RENDER_STEREOSEPARATION_PERCENT: i32 = 2;
@@ -302,6 +323,20 @@ impl Module {
     }
     pub fn pattern_rows(&self, pattern: i32) -> i32 {
         unsafe { openmpt_module_get_pattern_num_rows(self.ptr, pattern) }
+    }
+    /// Pattern an einer Stelle der Abfolge; `None` bei Trennzeichen („+++“, „---“)
+    pub fn order_pattern(&self, order: i32) -> Option<i32> {
+        let p = unsafe { openmpt_module_get_order_pattern(self.ptr, order) };
+        (p >= 0 && self.pattern_rows(p) > 0).then_some(p)
+    }
+    pub fn go_to_row(&mut self, order: i32, row: i32) {
+        unsafe { openmpt_module_set_position_order_row(self.ptr, order, row) };
+    }
+    pub fn cell_value(&self, pattern: i32, row: i32, ch: i32, cell: Cell) -> u8 {
+        unsafe { openmpt_module_get_pattern_row_channel_command(self.ptr, pattern, row, ch, cell as c_int) }
+    }
+    pub fn cell_text(&self, pattern: i32, row: i32, ch: i32, cell: Cell) -> String {
+        unsafe { take_string(openmpt_module_format_pattern_row_channel_command(self.ptr, pattern, row, ch, cell as c_int)) }
     }
     pub fn format_cell(&self, pattern: i32, row: i32, ch: i32, width: usize) -> String {
         unsafe { take_string(openmpt_module_format_pattern_row_channel(self.ptr, pattern, row, ch, width, 1)) }

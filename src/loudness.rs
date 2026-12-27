@@ -163,7 +163,7 @@ pub fn measure_module(m: &mut Module, eq: EqKey) -> Option<f32> {
     meter.integrated()
 }
 
-fn lower_thread_priority() {
+pub fn lower_thread_priority() {
     #[cfg(windows)]
     {
         #[link(name = "kernel32")]

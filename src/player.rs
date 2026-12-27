@@ -794,6 +794,25 @@ impl Player {
         }
     }
 
+    /// Schon gemessene Lautheit eines Titels mit den jetzigen Klangeinstellungen
+    pub fn known_loudness(&self, path: &Path) -> Option<f32> {
+        loudness::cache_key(path, &self.measure_opts()).and_then(|k| self.loud_cache.get(&k).copied())
+    }
+
+    /// Den laufenden Titel ab einer Pattern-Zeile spielen
+    pub fn play_from(&mut self, order: i32, row: i32) {
+        {
+            let mut eng = lock(&self.shared);
+            let Some(m) = eng.module.as_mut() else { return };
+            m.go_to_row(order, row);
+            eng.paused = false;
+            eng.ended = false;
+        }
+        if let Some(c) = self.current {
+            self.changed.push(c);
+        }
+    }
+
     /// Den nächsten Titel der Liste schon vorab messen
     fn prefetch_next(&mut self) {
         let n = self.entries.len();

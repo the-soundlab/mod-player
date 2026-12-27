@@ -39,11 +39,13 @@ switch for it.
 | Ctrl+Shift+P | Play next (queue) |
 | Ctrl+L / Ctrl+E / Ctrl+I | Track list / search / info |
 | Ctrl+J | Show the current track in the list |
+| Ctrl+R | Read the pattern row by row |
+| Ctrl+Shift+S | Save as audio (WAV, FLAC, MP3) |
 | Enter / Del in the list | Play / remove (on a folder: play its first track / remove all its tracks after a question) |
 | Right / left arrow, numpad asterisk | Expand / collapse a folder, expand all |
 | F5 | Refresh the track list |
 | Ctrl+O / Ctrl+Shift+O | Add files / a folder |
-| Media keys | work while the window is active |
+| Media keys | also work in the background, and so do the buttons of Bluetooth headphones |
 
 ## Features
 
@@ -59,6 +61,11 @@ switch for it.
 - **Subsongs**: if a module contains several pieces, each can be chosen, or all are played in turn.
 - **Favourites** and a queue ("Play Next"); after the queue the list continues where it was.
 - **Channels** can be muted or heard alone, to find out how a piece is built.
+- **Save as audio**: single tracks, whole folders, the favourites or the whole list as WAV, FLAC or MP3, with the sound
+  settings of the player or in the original sound; runs in the background.
+- **Read pattern**: every row in words with note, instrument, volume and effect, for all channels or one.
+- **Windows media controls**: media keys, remote controls and headphone buttons control the player even while another
+  window is active (can be switched off).
 - Channel levels, live pattern view, song message or sample names.
 - Single instance: opening another file plays it in the window that is already open.
 
@@ -94,6 +101,7 @@ it, modified or not, must include the contents of the [NOTICE](NOTICE) file and 
 original author.
 
 The licences of the libraries used (including libopenmpt) are in
-[installer/THIRD-PARTY-LICENSES.txt](installer/THIRD-PARTY-LICENSES.txt). `openmpt-mpg123.dll` is licensed under the
+[installer/THIRD-PARTY-LICENSES.txt](installer/THIRD-PARTY-LICENSES.txt). Saving as MP3 uses LAME (GNU LGPL); its
+source code is in [vendor/lgpl-source](vendor/lgpl-source). `openmpt-mpg123.dll` is licensed under the
 GNU LGPL; the matching source package belongs among the downloads of every release, see
 [vendor/lgpl-source](vendor/lgpl-source).

@@ -1,6 +1,6 @@
 """Schreibt installer/THIRD-PARTY-LICENSES.txt: die Lizenztexte aller Rust-Bibliotheken, die in
 ModPlayer.exe und das Setup kompiliert werden (aus den Quellen der Crates, cargo metadata
-offline), dazu die mitgebauten C-Bibliotheken (wxWidgets samt libpng und zlib) und die
+offline), dazu die mitgebauten C-Bibliotheken (wxWidgets samt libpng und zlib, LAME) und die
 mitgelieferten DLLs von libopenmpt (Lizenztexte aus vendor/libopenmpt/licenses).
 Nach Änderungen an den Abhängigkeiten neu ausführen (aus dem Projektordner):
 
@@ -42,6 +42,14 @@ Apache-2.0“), werden unter der MIT-Lizenz verwendet.
   der Vollständigkeit halber ebenfalls hier.
 - wxWidgets 3.3 (Oberfläche, statisch eingebunden, mit libpng und zlib):
   wxWindows Library Licence 3.1; sie erlaubt ausdrücklich die Weitergabe in Binärform.
+- LAME @LAME@ (Speichern als MP3, statisch eingebunden): GNU Library General Public License
+  (LGPL), Version 2 oder später. LAME wird so verwendet, wie es im Crate mp3lame-sys @CRATE@
+  liegt. Der vollständige Quelltext dieser Fassung wird mit angeboten: im Quelltext des
+  MOD Players im Ordner vendor/lgpl-source und bei jeder Veröffentlichung neben dem
+  Programm als ModPlayer-<Version>-LAME-Quelltext.zip (Herkunft:
+  https://crates.io/crates/mp3lame-sys/@CRATE@, Projekt: https://lame.sourceforge.io).
+  Die README.txt darin beschreibt, wie man den MOD Player mit einer veränderten LAME baut.
+  Dafür sind Änderungen am Programm und die Rückentwicklung zur Fehlersuche erlaubt.
 - Microsoft Visual C++ Runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll):
   weitergegeben gemäß den Lizenzbedingungen von Visual Studio (verteilbarer Code).
 - Der Quelltext jeder Rust-Bibliothek steht auf https://crates.io/crates/<Name>.
@@ -66,6 +74,14 @@ choice of licences (e.g. "MIT OR Apache-2.0") are used under the MIT licence.
   included here for completeness.
 - wxWidgets 3.3 (user interface, linked statically, with libpng and zlib): wxWindows
   Library Licence 3.1, which explicitly allows distribution in binary form.
+- LAME @LAME@ (saving as MP3, linked statically): GNU Library General Public License (LGPL),
+  version 2 or later. LAME is used as contained in the crate mp3lame-sys @CRATE@. The
+  complete source code of this version is offered along with the program: in the source
+  code of MOD Player in the folder vendor/lgpl-source, and with every release next to
+  the program as ModPlayer-<version>-LAME-Quelltext.zip (origin:
+  https://crates.io/crates/mp3lame-sys/@CRATE@, project: https://lame.sourceforge.io).
+  Its README.txt describes how to build MOD Player with a modified LAME. For that
+  purpose, modifying the program and reverse engineering for debugging are permitted.
 - Microsoft Visual C++ Runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll):
   redistributed under the Visual Studio licence terms (distributable code).
 - The source code of every Rust library is available from https://crates.io/crates/<name>.
@@ -133,7 +149,18 @@ def norm(t):
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
-def extra_c_libraries():
+def lame_source(pkgs):
+    """Ordner des Crates, (LAME, Crate): die Fassung, die wirklich eingebaut wird."""
+    p = next(p for p in pkgs if p["name"] == "mp3lame-sys")
+    root = pathlib.Path(p["manifest_path"]).parent
+    header = next(root.glob("lame*/libmp3lame/version.h"))
+    part = lambda n: re.search(rf"LAME_{n}_VERSION\s+(\d+)", read(header)).group(1)
+    if not (ROOT / "vendor" / "lgpl-source" / f"mp3lame-sys-{p['version']}.crate").is_file():
+        sys.exit(f"vendor/lgpl-source: Quelltext von mp3lame-sys {p['version']} fehlt (siehe README.txt dort)")
+    return root, f"{part('MAJOR')}.{part('MINOR')}", p["version"]
+
+
+def extra_c_libraries(lame_root):
     out = []
     o = lambda name: OPENMPT / name
     sections = [
@@ -149,6 +176,7 @@ def extra_c_libraries():
         ("wxWidgets (gebaut von wxdragon-sys / built by wxdragon-sys)",
          [VENDOR / "wxWidgets-Licence.txt", VENDOR / "wxWidgets-LGPL.txt"]),
         ("libpng (in wxWidgets)", [VENDOR / "libpng-LICENSE.txt"]),
+        ("LAME (gebaut von mp3lame-sys / built by mp3lame-sys)", sorted(lame_root.glob("lame*/COPYING"))[:1]),
     ]
     for title, files in sections:
         found = [f for f in files if f.is_file()]
@@ -184,8 +212,9 @@ def main():
         text = "\n\n".join(t for _, t in chosen)
         key = hashlib.sha256(norm(text).encode()).hexdigest()
         groups.setdefault(key, [text, []])[1].append(label)
-    lines = HEADER.split("\n")
-    lines.extend(extra_c_libraries())
+    lame_root, lame, crate = lame_source(pkgs)
+    lines = HEADER.replace("@LAME@", lame).replace("@CRATE@", crate).split("\n")
+    lines.extend(extra_c_libraries(lame_root))
     for text, users in sorted(groups.values(), key=lambda g: g[1][0].lower()):
         lines.append("-" * 76)
         lines.append("Verwendet von / used by: " + ", ".join(users))

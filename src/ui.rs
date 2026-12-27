@@ -12,6 +12,7 @@ use crate::a11y;
 use crate::audio::{lock, Shared};
 use crate::i18n::{dec, en, t};
 use crate::ipc;
+use crate::media;
 use crate::openmpt;
 use crate::player::{fmt_time, speak_time, AddResult, Check, Entry, Player, Prev};
 use crate::playlist;
@@ -40,6 +41,9 @@ const ID_REFRESH: i32 = 6009;
 const ID_FAVORITE: i32 = 6019;
 const ID_QUEUE: i32 = 6040;
 const ID_QUEUE_CLEAR: i32 = 6041;
+const ID_SAVE_AUDIO: i32 = 6042;
+/// Bericht nach einem Export mit Fehlern (`App::export_report`) zeigen
+const ID_EXPORT_REPORT: i32 = 6043;
 /// Eine ins Fenster gezogene Wiedergabeliste (`App::dropped_list`) einlesen
 const ID_DROPPED_LIST: i32 = 6018;
 
@@ -64,6 +68,7 @@ const ID_SUBSONG_PICK: i32 = 6034;
 const ID_SUBSONG_NEXT: i32 = 6035;
 const ID_SUBSONG_PREV: i32 = 6036;
 const ID_SUBSONGS_ALL: i32 = 6037;
+const ID_MEDIA_KEYS: i32 = 6038;
 
 const ID_INTERP: i32 = 6100;
 const ID_STEREO: i32 = 6120;
@@ -86,6 +91,7 @@ const ID_SHOW_CURRENT: i32 = 6203;
 const ID_VIEW_PATTERN: i32 = 6204;
 const ID_TREE_FULL_PATHS: i32 = 6205;
 const ID_ONLY_FAVORITES: i32 = 6206;
+const ID_READ_PATTERN: i32 = 6207;
 /// Sprache der Oberfläche (Reihenfolge wie `LANGUAGES`)
 const ID_LANGUAGE: i32 = 6210;
 // Sortieren im Kontextmenü der Titelliste (Reihenfolge wie `SORTS`)
@@ -153,7 +159,7 @@ F7: mute
 Ctrl+U: choose a subsong; Ctrl+N and Ctrl+Shift+N: next and previous subsong. Some modules contain several pieces.
 Ctrl+M: mute channels or hear them alone (in the list: M mute, S solo)
 At the next start the player offers the last track at the last position, paused; Ctrl+P continues. The Playback menu has a switch for it.
-The media keys of the keyboard work while the window is active.
+Media keys, remote controls and the buttons of Bluetooth headphones also work while another window is active: play, pause, stop, next and previous track. The Playback menu has a switch for it.
 
 Track list
 The list is a tree: every added folder and every ZIP archive is a folder of its own at the top, with its subfolders and tracks below. Files added one by one are directly at the top.
@@ -171,6 +177,7 @@ Ctrl+L: track list
 Ctrl+E: search (Escape clears the search, down arrow jumps to the list)
 Ctrl+I: track information
 Ctrl+J: show the current track in the list
+Ctrl+R: read the pattern row by row, with note, instrument, volume and effect of each channel. Left and right arrow change the channel, Ctrl+Page Up and Ctrl+Page Down the section, Enter plays from this row.
 Alt+underlined letter: to the control with that label
 
 Position and volume sliders
@@ -182,6 +189,7 @@ Files
 Ctrl+O: add files
 Ctrl+Shift+O: add a folder
 Files and folders can also be dropped onto the window.
+Ctrl+Shift+S: save as audio (WAV, FLAC or MP3): the selected track, a whole folder, the favourites or the whole list. Saving goes on in the background; choose the command again to see the progress or to cancel.
 File menu: import and export the track list (M3U8, also reads M3U of other players). The export contains all tracks, including hidden ones. A playlist dropped onto the window is imported as well.
 
 Sound
@@ -209,7 +217,7 @@ F7: Stumm
 Strg+U: Unterlied wählen; Strg+N und Strg+Umschalt+N: nächstes und voriges Unterlied. Manche Module enthalten mehrere Stücke.
 Strg+M: Kanäle stummschalten oder einzeln hören (in der Liste: M stumm, S solo)
 Beim nächsten Start steht der letzte Titel an der letzten Stelle bereit, angehalten; Strg+P spielt weiter. Abschaltbar im Menü Wiedergabe.
-Medientasten der Tastatur funktionieren, solange das Fenster aktiv ist.
+Medientasten, Fernbedienungen und die Tasten von Bluetooth-Kopfhörern wirken auch, wenn ein anderes Fenster aktiv ist: Abspielen, Pause, Stopp, nächster und voriger Titel. Abschaltbar im Menü Wiedergabe.
 
 Titelliste
 Die Liste ist ein Baum: Jeder hinzugefügte Ordner und jedes ZIP-Archiv ist ein eigener Ordner ganz oben, darunter seine Unterordner und Titel. Einzeln hinzugefügte Dateien stehen direkt ganz oben.
@@ -227,6 +235,7 @@ Strg+L: Titelliste
 Strg+E: Suchen (Escape leert die Suche, Pfeil runter springt in die Liste)
 Strg+I: Informationen zum Titel
 Strg+J: Aktuellen Titel in der Liste zeigen
+Strg+R: Pattern Zeile für Zeile lesen, mit Note, Instrument, Lautstärke und Effekt je Kanal. Pfeil links und rechts wechseln den Kanal, Strg+Bild auf und Strg+Bild ab den Abschnitt, die Eingabetaste spielt ab dieser Zeile.
 Alt+unterstrichener Buchstabe: zum beschrifteten Bedienelement
 
 Positions- und Lautstärkeregler
@@ -238,6 +247,7 @@ Dateien
 Strg+O: Dateien hinzufügen
 Strg+Umschalt+O: Ordner hinzufügen
 Dateien und Ordner können auch ins Fenster gezogen werden.
+Strg+Umschalt+S: Als Audio speichern (WAV, FLAC oder MP3): den ausgewählten Titel, einen ganzen Ordner, die Favoriten oder die ganze Liste. Das Speichern läuft im Hintergrund weiter; derselbe Befehl zeigt dann den Fortschritt und lässt es abbrechen.
 Menü Datei: Titelliste importieren und exportieren (M3U8, liest auch M3U anderer Player). Der Export enthält alle Titel, auch die ausgeblendeten. Eine ins Fenster gezogene Wiedergabeliste wird ebenso importiert.
 
 Klang
@@ -249,7 +259,9 @@ Menü Klang, Ausgabegerät: über ein bestimmtes Gerät statt über das Standard
 Die Sprache lässt sich im Menü Ansicht umstellen.
 Die Statusleiste nennt Titel und Position (in NVDA mit NVDA+Ende vorlesen).";
 
+mod exporter;
 mod extras;
+mod pattern;
 
 type AppRc = Rc<RefCell<App>>;
 
@@ -290,6 +302,7 @@ struct Menus {
     resume: MenuItem,
     subsongs_all: MenuItem,
     only_favorites: MenuItem,
+    media_keys: MenuItem,
 }
 
 struct App {
@@ -322,6 +335,16 @@ struct App {
     timer: Option<Timer<Frame>>,
     /// Beim Start bereitgestellter Titel, noch nicht angesagt
     resumed: Option<(usize, Instant)>,
+    /// Laufender Export und danach sein Fehlerbericht
+    export: Option<exporter::ExportRun>,
+    export_report: Option<String>,
+    /// Mediensteuerung von Windows und was ihr zuletzt gemeldet wurde
+    media: Option<media::Media>,
+    media_status: media::Status,
+    media_title: (String, String),
+    media_time: Option<(Instant, f64)>,
+    /// Letzte Medientaste: Befehl, ob sie im eigenen Fenster ankam, Zeit
+    media_last: Option<(i32, bool, Instant)>,
 }
 
 fn with<R>(rc: &AppRc, f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -383,6 +406,7 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&file, ID_QUEUE, t("Als &Nächstes spielen\tCtrl+Shift+P"), t("Stellt den ausgewählten Titel in die Warteschlange oder nimmt ihn heraus"));
     item(&file, ID_QUEUE_CLEAR, t("&Warteschlange leeren"), t("Nimmt alle Titel aus der Warteschlange; sie bleiben in der Liste"));
     item(&file, ID_FAVORITE, t("Fa&vorit an oder aus\tCtrl+D"), t("Macht den ausgewählten Titel zum Favoriten oder nimmt das zurück"));
+    item(&file, ID_SAVE_AUDIO, t("Als Audio &speichern …\tCtrl+Shift+S"), t("Speichert Titel oder ganze Ordner als WAV, FLAC oder MP3"));
     item(&file, ID_REMOVE, t("Ausgewählte Titel ent&fernen"), t("Auch mit Entf in der Titelliste; die Dateien bleiben erhalten"));
     item(&file, ID_REVEAL, t("Im &Explorer zeigen"), t("Öffnet den Ordner des ausgewählten Titels"));
     item(&file, ID_CLEAR, t("Liste &leeren …"), t("Entfernt alle Titel aus der Liste"));
@@ -440,6 +464,13 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
         ID_RESUME,
         t("&Beim Start an der letzten Stelle weitermachen"),
         t("Stellt den letzten Titel beim Start angehalten bereit; Strg+P spielt weiter"),
+        ItemKind::Check,
+    );
+    let media_keys = checkable(
+        &play,
+        ID_MEDIA_KEYS,
+        t("Medientasten auch im &Hintergrund"),
+        t("Tasten der Tastatur, von Fernbedienungen und Bluetooth-Kopfhörern wirken auch, wenn ein anderes Fenster aktiv ist"),
         ItemKind::Check,
     );
 
@@ -520,6 +551,7 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
     item(&view, ID_FOCUS_INFO, t("&Informationen zum Titel\tCtrl+I"), t("Springt in das Infofeld"));
     item(&view, ID_SHOW_CURRENT, t("Aktuellen Titel in der Liste &zeigen\tCtrl+J"), "");
     view.append_separator();
+    item(&view, ID_READ_PATTERN, t("Pattern &lesen …\tCtrl+R"), t("Liest das Modul Zeile für Zeile, mit Note, Instrument und Effekt"));
     let pattern = checkable(&view, ID_VIEW_PATTERN, t("&Pattern- und Pegelanzeige"), "", ItemKind::Check);
     let only_favorites =
         checkable(&view, ID_ONLY_FAVORITES, t("Nur &Favoriten\tCtrl+Shift+D"), t("Zeigt und spielt nur Favoriten"), ItemKind::Check);
@@ -550,7 +582,7 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
         .build();
     frame.set_menu_bar(bar);
 
-    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed, resume, subsongs_all, only_favorites }
+    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed, resume, subsongs_all, only_favorites, media_keys }
 }
 
 pub fn run(args: Vec<PathBuf>) {
@@ -733,6 +765,13 @@ fn build(args: Vec<PathBuf>) {
         sound_info_text: String::new(),
         timer: None,
         resumed: None,
+        export: None,
+        export_report: None,
+        media: None,
+        media_status: Default::default(),
+        media_title: Default::default(),
+        media_time: None,
+        media_last: None,
     };
     let rc: AppRc = Rc::new(RefCell::new(app));
 
@@ -856,7 +895,7 @@ fn build(args: Vec<PathBuf>) {
         });
     }
     {
-        // Medientasten der Tastatur (solange das Fenster aktiv ist)
+        // Medientasten der Tastatur, wenn das Fenster aktiv ist; sonst siehe `media_tick`
         let h = rc.clone();
         frame.on_char_hook(move |e| {
             let id = match &e {
@@ -871,14 +910,23 @@ fn build(args: Vec<PathBuf>) {
             };
             e.skip(id.is_none());
             if let Some(id) = id {
-                dispatch(&h, frame, id);
+                with(&h, |a| a.media_key(id, true));
             }
         });
     }
     {
         let h = rc.clone();
         frame.on_close(move |e| {
+            if !exporter::confirm_stop(&h, frame) {
+                if let WindowEventData::General(ev) = &e {
+                    if ev.can_veto() {
+                        ev.veto();
+                        return;
+                    }
+                }
+            }
             if let Ok(mut a) = h.try_borrow_mut() {
+                a.media = None;
                 if let Some(t) = a.timer.take() {
                     t.stop();
                 }
@@ -1130,6 +1178,9 @@ fn dispatch(rc: &AppRc, frame: Frame, id: i32) {
         ID_DEVICE => extras::device_dialog(rc, frame),
         ID_CHANNELS => extras::channels_dialog(rc, frame),
         ID_SUBSONG_PICK => extras::subsong_dialog(rc, frame),
+        ID_SAVE_AUDIO => exporter::export_dialog(rc, frame),
+        ID_EXPORT_REPORT => exporter::show_report(rc, frame),
+        ID_READ_PATTERN => pattern::pattern_dialog(rc, frame),
         ID_ABOUT => message_box(frame, &about_text(), t("Über MOD Player")),
         ID_EXIT => frame.close(false),
         _ => {
@@ -1968,6 +2019,13 @@ impl App {
                 self.m.resume.check(on);
                 self.announce(if on { t("Weitermachen beim Start an") } else { t("Weitermachen beim Start aus") });
             }
+            ID_MEDIA_KEYS => {
+                let on = !self.p.settings.media_keys;
+                self.p.settings.media_keys = on;
+                self.p.mark_dirty();
+                self.m.media_keys.check(on);
+                self.announce(if on { t("Medientasten auch im Hintergrund") } else { t("Medientasten nur in diesem Fenster") });
+            }
             ID_SUBSONG_NEXT => self.step_subsong(1),
             ID_SUBSONG_PREV => self.step_subsong(-1),
             ID_SUBSONGS_ALL => {
@@ -2125,6 +2183,79 @@ impl App {
         self.m.resume.check(s.resume);
         self.m.subsongs_all.check(s.subsongs_all);
         self.m.only_favorites.check(s.only_favorites);
+        self.m.media_keys.check(s.media_keys);
+    }
+
+    // ---------- Medientasten ----------
+
+    /// Eine Medientaste ausführen. Ist das eigene Fenster aktiv, kann dieselbe Taste zweimal
+    /// ankommen: als Tastendruck (`own`) und über die Mediensteuerung von Windows. Dann zählt
+    /// nur die erste Meldung.
+    fn media_key(&mut self, id: i32, own: bool) {
+        let twice = self.media_last.is_some_and(|(last, o, t)| last == id && o != own && t.elapsed() < Duration::from_millis(500));
+        if twice {
+            self.media_last = None;
+            return;
+        }
+        self.media_last = Some((id, own, Instant::now()));
+        self.command(id);
+    }
+
+    /// Tasten der Mediensteuerung ausführen und ihr Titel, Zustand und Position melden
+    fn media_tick(&mut self) {
+        use media::{Command, Status};
+        for c in self.media.as_ref().map(|m| m.commands()).unwrap_or_default() {
+            match c {
+                // Ein Kopfhörer kann einen veralteten Stand haben: „Pause“ setzt nie fort
+                Command::Play if !self.p.is_playing() => self.media_key(ID_PLAY_PAUSE, false),
+                Command::Pause if self.p.is_playing() => self.media_key(ID_PLAY_PAUSE, false),
+                Command::Play | Command::Pause => {}
+                Command::Stop => self.media_key(ID_STOP, false),
+                Command::Next => self.media_key(ID_NEXT, false),
+                Command::Previous => self.media_key(ID_PREV, false),
+                Command::Seek(s) => {
+                    self.p.seek_to(s);
+                    self.sync_pos_slider(false);
+                }
+            }
+        }
+        let position = self.p.position();
+        let status = match position {
+            _ if !self.p.settings.media_keys => Status::Off,
+            Some(_) if self.p.is_paused() => Status::Paused,
+            Some(_) => Status::Playing,
+            // Erst anmelden, wenn etwas geladen war: vorher gehören die Tasten anderen Programmen
+            None if self.media_status == Status::Off => Status::Off,
+            None => Status::Stopped,
+        };
+        if status != Status::Off && self.media.is_none() {
+            self.media = media::Media::new(self.hwnd);
+        }
+        let Some(m) = &self.media else { return };
+        if status != self.media_status {
+            m.set_status(status);
+            self.media_status = status;
+            self.media_time = None;
+        }
+        if status == Status::Off {
+            return;
+        }
+        if let (Some(np), Some(e)) = (&self.p.now, self.p.current.and_then(|c| self.p.entries.get(c))) {
+            let title = (e.display_title().to_string(), np.artist.clone());
+            if title != self.media_title {
+                m.set_title(&title.0, &title.1);
+                self.media_title = title;
+                self.media_time = None;
+            }
+        }
+        // Windows zählt selbst weiter; gemeldet wird alle paar Sekunden und nach einem Sprung
+        if let Some((pos, dur)) = position {
+            let expected = self.media_time.map(|(t, p)| (t, if status == Status::Playing { p + t.elapsed().as_secs_f64() } else { p }));
+            if expected.is_none_or(|(t, p)| t.elapsed() > Duration::from_secs(5) || (p - pos).abs() > 1.5) {
+                m.set_position(pos, dur);
+                self.media_time = Some((Instant::now(), pos));
+            }
+        }
     }
 
     fn apply_pattern_visibility(&mut self) {
@@ -2488,6 +2619,8 @@ impl App {
             }
         }
 
+        self.media_tick();
+        self.export_tick();
         self.update_position();
         if self.p.settings.show_pattern {
             self.update_vu();

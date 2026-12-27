@@ -417,6 +417,11 @@ impl Dsp {
         self.params = p;
     }
 
+    /// Verzögerung des Limiters in Frames
+    pub fn latency(&self) -> usize {
+        self.limiter.delay.len()
+    }
+
     /// Verstärkung sofort setzen (z. B. beim Rendern in eine Datei)
     pub fn jump_gain(&mut self) {
         self.gain = self.gain_target;
