@@ -2,6 +2,7 @@
 
 use crate::audio::{self, lock, AudioInfo, Engine, Shared};
 use crate::dsp::DspParams;
+use crate::i18n::{dec, t};
 use crate::ipc;
 use crate::loudness::{self, MeasureOpts, Reply, Request, TARGET_LUFS};
 use crate::playlist::{self, Checker};
@@ -655,17 +656,16 @@ impl Player {
     /// Kurzbeschreibung für das Infofeld
     pub fn loudness_info(&self) -> String {
         if !self.settings.normalize {
-            return "aus".into();
+            return t("aus").into();
         }
         match self.norm_lufs {
-            Some((lufs, done)) => format!(
-                "{:.1} LUFS gemessen{}, Ausgleich {:+.1} dB",
-                lufs,
-                if done { "" } else { " (vorläufig)" },
-                self.norm_db
-            )
-            .replace('.', ","),
-            None => "wird gemessen …".into(),
+            Some((lufs, done)) => tf!(
+                "{} LUFS gemessen{}, Ausgleich {} dB",
+                dec(format!("{lufs:.1}")),
+                if done { "" } else { t(" (vorläufig)") },
+                dec(format!("{:+.1}", self.norm_db))
+            ),
+            None => t("wird gemessen …").into(),
         }
     }
 
@@ -692,7 +692,7 @@ impl Player {
     // ---------- Wiedergabe ----------
 
     pub fn play(&mut self, i: usize) -> Result<(), String> {
-        let Some(entry) = self.entries.get(i) else { return Err("Titel nicht vorhanden".into()) };
+        let Some(entry) = self.entries.get(i) else { return Err(t("Titel nicht vorhanden").into()) };
         let path = entry.path.clone();
         let loaded = crate::archive::read(&path)
             .map_err(|e| e.to_string())
@@ -989,11 +989,11 @@ pub fn speak_time(s: f64) -> String {
     let unit = |n: u64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut parts = Vec::new();
     if h > 0 {
-        parts.push(unit(h, "Stunde", "Stunden"));
+        parts.push(unit(h, t("Stunde"), t("Stunden")));
     }
     if m > 0 || h > 0 {
-        parts.push(unit(m, "Minute", "Minuten"));
+        parts.push(unit(m, t("Minute"), t("Minuten")));
     }
-    parts.push(unit(sec, "Sekunde", "Sekunden"));
+    parts.push(unit(sec, t("Sekunde"), t("Sekunden")));
     parts.join(" ")
 }

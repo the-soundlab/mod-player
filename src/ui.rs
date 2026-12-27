@@ -10,6 +10,7 @@
 
 use crate::a11y;
 use crate::audio::{lock, Shared};
+use crate::i18n::{dec, en, t};
 use crate::ipc;
 use crate::openmpt;
 use crate::player::{fmt_time, speak_time, AddResult, Check, Entry, Player, Prev};
@@ -74,6 +75,8 @@ const ID_FOCUS_INFO: i32 = 6202;
 const ID_SHOW_CURRENT: i32 = 6203;
 const ID_VIEW_PATTERN: i32 = 6204;
 const ID_TREE_FULL_PATHS: i32 = 6205;
+/// Sprache der Oberfläche (Reihenfolge wie `LANGUAGES`)
+const ID_LANGUAGE: i32 = 6210;
 // Sortieren im Kontextmenü der Titelliste (Reihenfolge wie `SORTS`)
 const ID_SORT_NAME: i32 = 6050;
 const ID_SORT_FORMAT: i32 = 6055;
@@ -87,38 +90,91 @@ const ID_HELP_KEYS: i32 = 6300;
 const EVENT_OBJECT_VALUECHANGE: u32 = 0x800E;
 
 const INTERPOLATION: [(i32, &str); 5] = [
-    (0, "&Standard (libopenmpt, sehr sauber)"),
-    (8, "Sinc mit &8 Stützstellen"),
-    (4, "&Kubisch"),
-    (2, "&Linear"),
-    (1, "&Keine (knackig wie alte Tracker)"),
+    (0, tl!("&Standard (libopenmpt, sehr sauber)")),
+    (8, tl!("Sinc mit &8 Stützstellen")),
+    (4, tl!("&Kubisch")),
+    (2, tl!("&Linear")),
+    (1, tl!("&Keine (knackig wie alte Tracker)")),
 ];
 const STEREO: [(i32, &str); 7] = [
-    (0, "&Mono (0 %)"),
+    (0, tl!("&Mono (0 %)")),
     (25, "&25 %"),
     (50, "&50 %"),
     (75, "&75 %"),
-    (100, "&Original (100 %)"),
-    (150, "&Breiter (150 %)"),
-    (200, "&Sehr breit (200 %)"),
+    (100, tl!("&Original (100 %)")),
+    (150, tl!("&Breiter (150 %)")),
+    (200, tl!("&Sehr breit (200 %)")),
 ];
 /// Sortierungen im Kontextmenü der Titelliste (IDs ab `ID_SORT_NAME`): Name in den
 /// Einstellungen, Menüeintrag, Wort für die Ansage
 const SORTS: [(&str, &str, &str); 6] = [
-    ("name", "Nach &Name", "nach Name"),
-    ("title", "Nach &Titel aus der Datei", "nach Titel"),
-    ("date", "Nach &Datum", "nach Datum"),
-    ("duration", "Nach Da&uer", "nach Dauer"),
-    ("size", "Nach &Größe", "nach Größe"),
-    ("format", "Nach &Format", "nach Format"),
+    ("name", tl!("Nach &Name"), tl!("nach Name")),
+    ("title", tl!("Nach &Titel aus der Datei"), tl!("nach Titel")),
+    ("date", tl!("Nach &Datum"), tl!("nach Datum")),
+    ("duration", tl!("Nach Da&uer"), tl!("nach Dauer")),
+    ("size", tl!("Nach &Größe"), tl!("nach Größe")),
+    ("format", tl!("Nach &Format"), tl!("nach Format")),
 ];
 const AMIGA: [(&str, &str); 5] = [
-    ("off", "&Aus"),
-    ("auto", "Au&tomatisch"),
+    ("off", tl!("&Aus")),
+    ("auto", tl!("Au&tomatisch")),
     ("a500", "Amiga &500"),
     ("a1200", "Amiga &1200"),
-    ("unfiltered", "&Ungefiltert"),
+    ("unfiltered", tl!("&Ungefiltert")),
 ];
+
+/// Oberflächensprachen: Wert in den Einstellungen und Name (Namen bleiben unübersetzt)
+const LANGUAGES: [(&str, &str); 3] = [("", tl!("Wie &Windows")), ("de", "&Deutsch"), ("en", "&English")];
+
+const HELP_TEXT_EN: &str = "Playback
+Ctrl+P: play or pause (also Space in the track list)
+Ctrl+S: stop
+Ctrl+F: next track
+Ctrl+B: previous track
+Ctrl+Shift+F: 10 seconds forward
+Ctrl+Shift+B: 10 seconds back
+Ctrl+G: go to position
+Ctrl+Shift+I: what is playing? (announces title and position)
+Ctrl+T: change repeat mode (off, whole list, current track)
+Ctrl+H: shuffle on or off
+F9 and F8: louder and quieter
+F7: mute
+The media keys of the keyboard work while the window is active.
+
+Track list
+The list is a tree: every added folder and every ZIP archive is a folder of its own at the top, with its subfolders and tracks below. Files added one by one are directly at the top.
+Folders are labelled with their name only; View, Show Full Folder Paths in the Tree shows the full paths.
+Right and left arrow: expand and collapse folders, asterisk on the numeric keypad: expand all
+Enter: play the track, on a folder its first track
+Del: remove the track from the list, on a folder all its tracks after a question (the files are kept)
+F5: refresh the list. Tracks whose file is currently missing (for example on a USB stick) are hidden and stay saved; F5 shows them again as soon as they are back.
+Context menu key or Shift+F10: more actions
+
+Jumping
+Ctrl+L: track list
+Ctrl+E: search (Escape clears the search, down arrow jumps to the list)
+Ctrl+I: track information
+Ctrl+J: show the current track in the list
+Alt+underlined letter: to the control with that label
+
+Position and volume sliders
+Arrow keys: 5 seconds or 5 percent
+Page up and page down: 30 seconds or 20 percent
+Home and End: start and end
+
+Files
+Ctrl+O: add files
+Ctrl+Shift+O: add a folder
+Files and folders can also be dropped onto the window.
+File menu: import and export the track list (M3U8, also reads M3U of other players). The export contains all tracks, including hidden ones. A playlist dropped onto the window is imported as well.
+
+Sound
+Ctrl+K: sound settings (equalizer, reverb, loudness levelling, tempo, pitch)
+In the Sound menu, Profile: “Like in the Video” or “Original”.
+Amiga MODs have their own values for stereo width and interpolation (Sound menu, MOD Files).
+
+The language can be changed in the View menu.
+The status bar shows title and position (in NVDA read it with NVDA+End).";
 
 const HELP_TEXT: &str = "Wiedergabe
 Strg+P: Abspielen oder Pause (in der Titelliste auch Leertaste)
@@ -167,6 +223,7 @@ Strg+K: Klangeinstellungen (Equalizer, Hall, Lautstärkeausgleich, Tempo, Tonhö
 Im Menü Klang, Profil: „Wie im Video“ oder „Original“.
 Amiga-MODs haben eigene Werte für Stereobreite und Interpolation (Menü Klang, MOD-Dateien).
 
+Die Sprache lässt sich im Menü Ansicht umstellen.
 Die Statusleiste nennt Titel und Position (in NVDA mit NVDA+Ende vorlesen).";
 
 type AppRc = Rc<RefCell<App>>;
@@ -277,89 +334,89 @@ fn checkable(menu: &Menu, id: i32, label: &str, help: &str, kind: ItemKind) -> M
 fn sort_menu(by: &str, desc: bool) -> Menu {
     let m = Menu::builder().build();
     for (k, (code, label, _)) in SORTS.iter().enumerate() {
-        checkable(&m, ID_SORT_NAME + k as i32, label, "", ItemKind::Radio).check(*code == by);
+        checkable(&m, ID_SORT_NAME + k as i32, t(label), "", ItemKind::Radio).check(*code == by);
     }
     m.append_separator();
-    checkable(&m, ID_SORT_ASC, "&Aufsteigend", "", ItemKind::Radio).check(!desc);
-    checkable(&m, ID_SORT_DESC, "A&bsteigend", "", ItemKind::Radio).check(desc);
+    checkable(&m, ID_SORT_ASC, t("&Aufsteigend"), "", ItemKind::Radio).check(!desc);
+    checkable(&m, ID_SORT_DESC, t("A&bsteigend"), "", ItemKind::Radio).check(desc);
     m.append_separator();
-    item(&m, ID_SORT_ALL, "Ganze &Liste sortieren", "");
+    item(&m, ID_SORT_ALL, t("Ganze &Liste sortieren"), "");
     m
 }
 
-fn build_menus(frame: &Frame) -> Menus {
+fn build_menus(frame: &Frame, language: &str) -> Menus {
     let file = Menu::builder().build();
-    item(&file, ID_ADD_FILES, "&Dateien hinzufügen …\tCtrl+O", "Moduldateien zur Titelliste hinzufügen");
-    item(&file, ID_ADD_FOLDER, "&Ordner hinzufügen …\tCtrl+Shift+O", "Einen Ordner samt Unterordnern hinzufügen");
+    item(&file, ID_ADD_FILES, t("&Dateien hinzufügen …\tCtrl+O"), t("Moduldateien zur Titelliste hinzufügen"));
+    item(&file, ID_ADD_FOLDER, t("&Ordner hinzufügen …\tCtrl+Shift+O"), t("Einen Ordner samt Unterordnern hinzufügen"));
     file.append_separator();
-    item(&file, ID_PLAY_SELECTED, "Ausgewählten Titel &abspielen", "Auch mit der Eingabetaste in der Titelliste");
-    item(&file, ID_REMOVE, "Ausgewählte Titel ent&fernen", "Auch mit Entf in der Titelliste; die Dateien bleiben erhalten");
-    item(&file, ID_REVEAL, "Im &Explorer zeigen", "Öffnet den Ordner des ausgewählten Titels");
-    item(&file, ID_CLEAR, "Liste &leeren …", "Entfernt alle Titel aus der Liste");
+    item(&file, ID_PLAY_SELECTED, t("Ausgewählten Titel &abspielen"), t("Auch mit der Eingabetaste in der Titelliste"));
+    item(&file, ID_REMOVE, t("Ausgewählte Titel ent&fernen"), t("Auch mit Entf in der Titelliste; die Dateien bleiben erhalten"));
+    item(&file, ID_REVEAL, t("Im &Explorer zeigen"), t("Öffnet den Ordner des ausgewählten Titels"));
+    item(&file, ID_CLEAR, t("Liste &leeren …"), t("Entfernt alle Titel aus der Liste"));
     file.append_separator();
-    item(&file, ID_IMPORT, "Titelliste &importieren …", "Liest eine Wiedergabeliste (M3U8 oder M3U) ein");
-    item(&file, ID_EXPORT, "Titelliste e&xportieren …", "Speichert alle Titel als Wiedergabeliste, auch die gerade ausgeblendeten");
+    item(&file, ID_IMPORT, t("Titelliste &importieren …"), t("Liest eine Wiedergabeliste (M3U8 oder M3U) ein"));
+    item(&file, ID_EXPORT, t("Titelliste e&xportieren …"), t("Speichert alle Titel als Wiedergabeliste, auch die gerade ausgeblendeten"));
     item(
         &file,
         ID_REFRESH,
-        "Titelliste akt&ualisieren\tF5",
-        "Zeigt ausgeblendete Titel wieder, deren Dateien wieder da sind, zum Beispiel nach dem Anstecken eines USB-Sticks",
+        t("Titelliste akt&ualisieren\tF5"),
+        t("Zeigt ausgeblendete Titel wieder, deren Dateien wieder da sind, zum Beispiel nach dem Anstecken eines USB-Sticks"),
     );
     file.append_separator();
-    item(&file, ID_EXIT, "&Beenden", "MOD Player beenden");
+    item(&file, ID_EXIT, t("&Beenden"), t("MOD Player beenden"));
 
     let play = Menu::builder().build();
-    item(&play, ID_PLAY_PAUSE, "&Abspielen/Pause\tCtrl+P", "");
-    item(&play, ID_STOP, "S&topp\tCtrl+S", "");
-    item(&play, ID_NEXT, "&Nächster Titel\tCtrl+F", "");
-    item(&play, ID_PREV, "&Vorheriger Titel\tCtrl+B", "Nach den ersten 3 Sekunden: zurück zum Titelanfang");
+    item(&play, ID_PLAY_PAUSE, t("&Abspielen/Pause\tCtrl+P"), "");
+    item(&play, ID_STOP, t("S&topp\tCtrl+S"), "");
+    item(&play, ID_NEXT, t("&Nächster Titel\tCtrl+F"), "");
+    item(&play, ID_PREV, t("&Vorheriger Titel\tCtrl+B"), t("Nach den ersten 3 Sekunden: zurück zum Titelanfang"));
     play.append_separator();
-    item(&play, ID_FORWARD, "Vor&spulen (10 Sekunden)\tCtrl+Shift+F", "");
-    item(&play, ID_BACKWARD, "&Zurückspulen (10 Sekunden)\tCtrl+Shift+B", "");
-    item(&play, ID_GOTO, "Gehe zu &Position …\tCtrl+G", "Springt zu einer eingegebenen Zeit");
-    item(&play, ID_SAY_STATUS, "Was läuft &gerade?\tCtrl+Shift+I", "Sagt Titel, Zustand und Position an");
+    item(&play, ID_FORWARD, t("Vor&spulen (10 Sekunden)\tCtrl+Shift+F"), "");
+    item(&play, ID_BACKWARD, t("&Zurückspulen (10 Sekunden)\tCtrl+Shift+B"), "");
+    item(&play, ID_GOTO, t("Gehe zu &Position …\tCtrl+G"), t("Springt zu einer eingegebenen Zeit"));
+    item(&play, ID_SAY_STATUS, t("Was läuft &gerade?\tCtrl+Shift+I"), t("Sagt Titel, Zustand und Position an"));
     play.append_separator();
     let rep = Menu::builder().build();
     let repeat = [
-        checkable(&rep, ID_REPEAT_OFF, "&Aus", "", ItemKind::Radio),
-        checkable(&rep, ID_REPEAT_ALL, "Ganze &Liste", "", ItemKind::Radio),
-        checkable(&rep, ID_REPEAT_ONE, "Aktuellen &Titel", "", ItemKind::Radio),
+        checkable(&rep, ID_REPEAT_OFF, t("&Aus"), "", ItemKind::Radio),
+        checkable(&rep, ID_REPEAT_ALL, t("Ganze &Liste"), "", ItemKind::Radio),
+        checkable(&rep, ID_REPEAT_ONE, t("Aktuellen &Titel"), "", ItemKind::Radio),
     ];
-    let _ = play.append_submenu(rep, "&Wiederholen", "");
-    item(&play, ID_REPEAT_CYCLE, "Wiederholung &umschalten\tCtrl+T", "Aus, ganze Liste, aktueller Titel");
-    let shuffle = checkable(&play, ID_SHUFFLE, "Zu&fällige Reihenfolge\tCtrl+H", "", ItemKind::Check);
+    let _ = play.append_submenu(rep, t("&Wiederholen"), "");
+    item(&play, ID_REPEAT_CYCLE, t("Wiederholung &umschalten\tCtrl+T"), t("Aus, ganze Liste, aktueller Titel"));
+    let shuffle = checkable(&play, ID_SHUFFLE, t("Zu&fällige Reihenfolge\tCtrl+H"), "", ItemKind::Check);
     play.append_separator();
-    item(&play, ID_VOL_UP, "&Lauter\tF9", "");
-    item(&play, ID_VOL_DOWN, "L&eiser\tF8", "");
-    let mute = checkable(&play, ID_MUTE, "Stu&mm\tF7", "", ItemKind::Check);
+    item(&play, ID_VOL_UP, t("&Lauter\tF9"), "");
+    item(&play, ID_VOL_DOWN, t("L&eiser\tF8"), "");
+    let mute = checkable(&play, ID_MUTE, t("Stu&mm\tF7"), "", ItemKind::Check);
 
     let sound = Menu::builder().build();
-    item(&sound, ID_SOUND_DIALOG, "&Klangeinstellungen …\tCtrl+K", "Equalizer, Hall, Lautstärkeausgleich, Tempo und mehr");
+    item(&sound, ID_SOUND_DIALOG, t("&Klangeinstellungen …\tCtrl+K"), t("Equalizer, Hall, Lautstärkeausgleich, Tempo und mehr"));
     let profile_menu = Menu::builder().build();
     let profile = [
         checkable(
             &profile_menu,
             ID_PROFILE_VIDEO,
-            "&Wie im Video (lauter, mehr Bass, ohne Interpolation)",
-            "Lautstärkeausgleich, Bässe +4 dB, Mitten −1 dB, Höhen +1 dB, keine Interpolation; MODs mit 50 % Stereobreite",
+            t("&Wie im Video (lauter, mehr Bass, ohne Interpolation)"),
+            t("Lautstärkeausgleich, Bässe +4 dB, Mitten −1 dB, Höhen +1 dB, keine Interpolation; MODs mit 50 % Stereobreite"),
             ItemKind::Radio,
         ),
-        checkable(&profile_menu, ID_PROFILE_ORIGINAL, "&Original (unbearbeitet)", "libopenmpt ohne Bearbeitung", ItemKind::Radio),
-        checkable(&profile_menu, ID_PROFILE_CUSTOM, "&Benutzerdefiniert …", "Öffnet die Klangeinstellungen", ItemKind::Radio),
+        checkable(&profile_menu, ID_PROFILE_ORIGINAL, t("&Original (unbearbeitet)"), t("libopenmpt ohne Bearbeitung"), ItemKind::Radio),
+        checkable(&profile_menu, ID_PROFILE_CUSTOM, t("&Benutzerdefiniert …"), t("Öffnet die Klangeinstellungen"), ItemKind::Radio),
     ];
-    let _ = sound.append_submenu(profile_menu, "&Profil", "");
+    let _ = sound.append_submenu(profile_menu, t("&Profil"), "");
     let normalize = checkable(
         &sound,
         ID_NORMALIZE,
-        "Lautstärke an&gleichen (wie YouTube)",
-        "Bringt jeden Titel auf −14 LUFS; ein Limiter verhindert Übersteuerung",
+        t("Lautstärke an&gleichen (wie YouTube)"),
+        t("Bringt jeden Titel auf −14 LUFS; ein Limiter verhindert Übersteuerung"),
         ItemKind::Check,
     );
     let crossfeed = checkable(
         &sound,
         ID_CROSSFEED,
-        "Kopfhörer-&Crossfeed",
-        "Mischt hart links oder rechts liegende Kanäle für Kopfhörer etwas zusammen",
+        t("Kopfhörer-&Crossfeed"),
+        t("Mischt hart links oder rechts liegende Kanäle für Kopfhörer etwas zusammen"),
         ItemKind::Check,
     );
     sound.append_separator();
@@ -372,61 +429,67 @@ fn build_menus(frame: &Frame) -> Menus {
             .collect();
         (menu, items)
     };
-    let interp_labels: Vec<&str> = INTERPOLATION.iter().map(|(_, l)| *l).collect();
-    let stereo_labels: Vec<&str> = STEREO.iter().map(|(_, l)| *l).collect();
-    let amiga_labels: Vec<&str> = AMIGA.iter().map(|(_, l)| *l).collect();
+    let interp_labels: Vec<&str> = INTERPOLATION.iter().map(|(_, l)| t(l)).collect();
+    let stereo_labels: Vec<&str> = STEREO.iter().map(|(_, l)| t(l)).collect();
+    let amiga_labels: Vec<&str> = AMIGA.iter().map(|(_, l)| t(l)).collect();
 
     let (interp_menu, interp) = radio_menu(ID_INTERP, &interp_labels);
     let _ = sound.append_submenu(
         interp_menu,
-        "&Interpolation (außer MOD)",
-        "Wie zwischen den Abtastwerten der Samples gerechnet wird; gilt für S3M, XM, IT und alle anderen",
+        t("&Interpolation (außer MOD)"),
+        t("Wie zwischen den Abtastwerten der Samples gerechnet wird; gilt für S3M, XM, IT und alle anderen"),
     );
     let (stereo_menu, stereo) = radio_menu(ID_STEREO, &stereo_labels);
-    let _ = sound.append_submenu(stereo_menu, "&Stereobreite (außer MOD)", "Gilt für S3M, XM, IT und alle anderen");
+    let _ = sound.append_submenu(stereo_menu, t("&Stereobreite (außer MOD)"), t("Gilt für S3M, XM, IT und alle anderen"));
 
     let mod_menu = Menu::builder().build();
     let (m_interp, interp_mod) = radio_menu(ID_INTERP_MOD, &interp_labels);
     let _ = mod_menu.append_submenu(
         m_interp,
-        "&Interpolation (nur ohne Amiga-Klang)",
-        "Ist der Amiga-Klang an, ersetzt die Paula-Emulation die Interpolation",
+        t("&Interpolation (nur ohne Amiga-Klang)"),
+        t("Ist der Amiga-Klang an, ersetzt die Paula-Emulation die Interpolation"),
     );
     let (m_stereo, stereo_mod) = radio_menu(ID_STEREO_MOD, &stereo_labels);
     let _ = mod_menu.append_submenu(
         m_stereo,
-        "&Stereobreite",
-        "Amiga-MODs sind hart links/rechts gemischt; 50 % klingt auf Kopfhörern oft angenehmer",
+        t("&Stereobreite"),
+        t("Amiga-MODs sind hart links/rechts gemischt; 50 % klingt auf Kopfhörern oft angenehmer"),
     );
     let (m_amiga, amiga) = radio_menu(ID_AMIGA, &amiga_labels);
-    let _ = mod_menu.append_submenu(m_amiga, "&Amiga-Klang", "Emuliert den Paula-Chip samt Filter");
-    let _ = sound.append_submenu(mod_menu, "&MOD-Dateien (Amiga)", "Eigene Klangwerte für Amiga-MODs");
+    let _ = mod_menu.append_submenu(m_amiga, t("&Amiga-Klang"), t("Emuliert den Paula-Chip samt Filter"));
+    let _ = sound.append_submenu(mod_menu, t("&MOD-Dateien (Amiga)"), t("Eigene Klangwerte für Amiga-MODs"));
 
     let view = Menu::builder().build();
-    item(&view, ID_FOCUS_LIST, "&Titelliste\tCtrl+L", "Springt in die Titelliste");
-    item(&view, ID_FOCUS_SEARCH, "&Suchen\tCtrl+E", "Springt in das Suchfeld");
-    item(&view, ID_FOCUS_INFO, "&Informationen zum Titel\tCtrl+I", "Springt in das Infofeld");
-    item(&view, ID_SHOW_CURRENT, "Aktuellen Titel in der Liste &zeigen\tCtrl+J", "");
+    item(&view, ID_FOCUS_LIST, t("&Titelliste\tCtrl+L"), t("Springt in die Titelliste"));
+    item(&view, ID_FOCUS_SEARCH, t("&Suchen\tCtrl+E"), t("Springt in das Suchfeld"));
+    item(&view, ID_FOCUS_INFO, t("&Informationen zum Titel\tCtrl+I"), t("Springt in das Infofeld"));
+    item(&view, ID_SHOW_CURRENT, t("Aktuellen Titel in der Liste &zeigen\tCtrl+J"), "");
     view.append_separator();
-    let pattern = checkable(&view, ID_VIEW_PATTERN, "&Pattern- und Pegelanzeige", "", ItemKind::Check);
+    let pattern = checkable(&view, ID_VIEW_PATTERN, t("&Pattern- und Pegelanzeige"), "", ItemKind::Check);
     let full_paths = checkable(
         &view,
         ID_TREE_FULL_PATHS,
-        "&Volle Ordnerpfade im Baum anzeigen",
-        "Beschriftet die Ordner der Titelliste mit dem ganzen Pfad statt nur mit ihrem Namen",
+        t("&Volle Ordnerpfade im Baum anzeigen"),
+        t("Beschriftet die Ordner der Titelliste mit dem ganzen Pfad statt nur mit ihrem Namen"),
         ItemKind::Check,
     );
+    view.append_separator();
+    let lang_menu = Menu::builder().build();
+    for (k, (code, name)) in LANGUAGES.iter().enumerate() {
+        checkable(&lang_menu, ID_LANGUAGE + k as i32, t(name), "", ItemKind::Radio).check(*code == language);
+    }
+    let _ = view.append_submenu(lang_menu, t("Sp&rache (Language)"), t("Sprache der Oberfläche, wirkt nach einem Neustart"));
 
     let help = Menu::builder().build();
-    item(&help, ID_HELP_KEYS, "&Tastenkürzel\tF1", "");
-    item(&help, ID_ABOUT, "Ü&ber MOD Player", "");
+    item(&help, ID_HELP_KEYS, t("&Tastenkürzel\tF1"), "");
+    item(&help, ID_ABOUT, t("Ü&ber MOD Player"), "");
 
     let bar = MenuBar::builder()
-        .append(file, "&Datei")
-        .append(play, "&Wiedergabe")
-        .append(sound, "&Klang")
-        .append(view, "&Ansicht")
-        .append(help, "&Hilfe")
+        .append(file, t("&Datei"))
+        .append(play, t("&Wiedergabe"))
+        .append(sound, t("&Klang"))
+        .append(view, t("&Ansicht"))
+        .append(help, t("&Hilfe"))
         .build();
     frame.set_menu_bar(bar);
 
@@ -443,6 +506,8 @@ pub fn run(args: Vec<PathBuf>) {
 
 fn build(args: Vec<PathBuf>) {
     let player = Player::new();
+    // Sprache festlegen, bevor irgendein Text der Oberfläche entsteht
+    crate::i18n::apply_setting(&player.settings.language);
 
     let frame = Frame::builder()
         .with_title("MOD Player")
@@ -453,7 +518,7 @@ fn build(args: Vec<PathBuf>) {
     if let Some(bmp) = Bitmap::from_rgba(include_bytes!("../assets/icon_128.rgba"), 128, 128) {
         frame.set_icon(&bmp);
     }
-    let menus = build_menus(&frame);
+    let menus = build_menus(&frame, &player.settings.language);
 
     let panel = Panel::builder(&frame).build();
     // Reiner Layout-Bereich: Bildschirmleser sollen den internen Namen „panel“ nicht ansagen
@@ -461,7 +526,7 @@ fn build(args: Vec<PathBuf>) {
     let dip = |v: i32| panel.from_dip_int(v);
 
     // --- Jetzt läuft ---
-    let headline = StaticText::builder(&panel).with_label("Kein Titel geladen").build();
+    let headline = StaticText::builder(&panel).with_label(t("Kein Titel geladen")).build();
     if let Some(f) = Font::builder().with_face_name("Segoe UI").with_point_size(14).with_weight(FontWeight::Bold).build() {
         headline.set_font(&f);
     }
@@ -474,33 +539,33 @@ fn build(args: Vec<PathBuf>) {
     vu.set_min_size(Size::new(dip(240), dip(58)));
 
     // --- Transport ---
-    let prev_btn = Button::builder(&panel).with_label("&Vorheriger").build();
-    let play_btn = Button::builder(&panel).with_label("Abs&pielen").build();
-    let stop_btn = Button::builder(&panel).with_label("St&opp").build();
-    let next_btn = Button::builder(&panel).with_label("&Nächster").build();
-    prev_btn.set_tooltip("Vorheriger Titel (Strg+B)");
-    play_btn.set_tooltip("Abspielen oder Pause (Strg+P)");
-    stop_btn.set_tooltip("Stopp (Strg+S)");
-    next_btn.set_tooltip("Nächster Titel (Strg+F)");
-    let pos_label = StaticText::builder(&panel).with_label("Pos&ition:").build();
+    let prev_btn = Button::builder(&panel).with_label(t("&Vorheriger")).build();
+    let play_btn = Button::builder(&panel).with_label(t("Abs&pielen")).build();
+    let stop_btn = Button::builder(&panel).with_label(t("St&opp")).build();
+    let next_btn = Button::builder(&panel).with_label(t("&Nächster")).build();
+    prev_btn.set_tooltip(t("Vorheriger Titel (Strg+B)"));
+    play_btn.set_tooltip(t("Abspielen oder Pause (Strg+P)"));
+    stop_btn.set_tooltip(t("Stopp (Strg+S)"));
+    next_btn.set_tooltip(t("Nächster Titel (Strg+F)"));
+    let pos_label = StaticText::builder(&panel).with_label(t("Pos&ition:")).build();
     let pos_slider = Slider::builder(&panel).with_min_value(0).with_max_value(1).with_value(0).build();
     let time_label = StaticText::builder(&panel).with_label("0:00 / 0:00").build();
     time_label.set_min_size(Size::new(dip(118), -1));
-    let vol_label = StaticText::builder(&panel).with_label("&Lautstärke:").build();
+    let vol_label = StaticText::builder(&panel).with_label(t("&Lautstärke:")).build();
     let vol_pct = (player.settings.volume * 100.0).round() as i32;
     let vol_slider = Slider::builder(&panel).with_min_value(0).with_max_value(100).with_value(vol_pct).build();
     vol_slider.set_min_size(Size::new(dip(130), -1));
 
     // --- Suche, Titelliste, Info ---
-    let search_label = StaticText::builder(&panel).with_label("&Suchen:").build();
+    let search_label = StaticText::builder(&panel).with_label(t("&Suchen:")).build();
     let search = TextCtrl::builder(&panel).build();
-    let list_label = StaticText::builder(&panel).with_label("&Titelliste:").build();
+    let list_label = StaticText::builder(&panel).with_label(t("&Titelliste:")).build();
     // Ordner und ZIP-Archive als Knoten, die Titel darunter (playtree.rs)
     let tree = TreeCtrl::builder(&panel)
         .with_style(TreeCtrlStyle::HasButtons | TreeCtrlStyle::LinesAtRoot | TreeCtrlStyle::HideRoot | TreeCtrlStyle::Single)
         .build();
     tree.set_min_size(Size::new(dip(420), -1));
-    let info_label = StaticText::builder(&panel).with_label("In&fo:").build();
+    let info_label = StaticText::builder(&panel).with_label(t("In&fo:")).build();
     let info = TextCtrl::builder(&panel)
         .with_style(TextCtrlStyle::MultiLine | TextCtrlStyle::ReadOnly)
         .build();
@@ -516,14 +581,14 @@ fn build(args: Vec<PathBuf>) {
         p.set_can_focus(false);
         p.disable_focus_from_keyboard();
     }
-    vu.set_accessibility_label("Pegelanzeige");
-    pattern.set_accessibility_label("Pattern-Anzeige");
+    vu.set_accessibility_label(t("Pegelanzeige"));
+    pattern.set_accessibility_label(t("Pattern-Anzeige"));
     // Ausdrückliche Namen, damit auch UIA-Bildschirmleser (Sprachausgabe) nicht raten müssen
     pos_slider.set_accessibility_label("Position");
-    vol_slider.set_accessibility_label("Lautstärke");
-    search.set_accessibility_label("Suchen");
-    tree.set_accessibility_label("Titelliste");
-    info.set_accessibility_label("Info zum Titel");
+    vol_slider.set_accessibility_label(t("Lautstärke"));
+    search.set_accessibility_label(t("Suchen"));
+    tree.set_accessibility_label(t("Titelliste"));
+    info.set_accessibility_label(t("Info zum Titel"));
 
     // --- Layout ---
     let root = BoxSizer::builder(Orientation::Vertical).build();
@@ -722,11 +787,11 @@ fn build(args: Vec<PathBuf>) {
             // Bei einem Ordner: ersten Titel abspielen, Ordner zeigen, Ordner sortieren, ganzen
             // Ordner entfernen; bei einem Titel sortiert „Sortieren“ seinen Ordner
             let mut menu = Menu::builder().build();
-            item(&menu, ID_PLAY_SELECTED, "&Abspielen", "");
-            item(&menu, ID_REVEAL, "Im E&xplorer zeigen", "");
-            let _ = menu.append_submenu(sort_menu(&by, desc), "&Sortieren", "");
+            item(&menu, ID_PLAY_SELECTED, t("&Abspielen"), "");
+            item(&menu, ID_REVEAL, t("Im E&xplorer zeigen"), "");
+            let _ = menu.append_submenu(sort_menu(&by, desc), t("&Sortieren"), "");
             menu.append_separator();
-            item(&menu, ID_REMOVE, "Aus der Liste &entfernen", "");
+            item(&menu, ID_REMOVE, t("Aus der Liste &entfernen"), "");
             tree.popup_menu(&mut menu, None);
         });
     }
@@ -857,7 +922,7 @@ fn ask_choice(frame: Frame, text: &str, caption: &str, first: &str, second: &str
         .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::Cancel | MessageDialogStyle::IconQuestion)
         .build();
     dlg.set_yes_no_labels(first, second);
-    dlg.set_ok_cancel_labels("OK", "Abbrechen");
+    dlg.set_ok_cancel_labels("OK", t("Abbrechen"));
     match dlg.show_modal() {
         ID_YES => Some(true),
         ID_NO => Some(false),
@@ -865,19 +930,19 @@ fn ask_choice(frame: Frame, text: &str, caption: &str, first: &str, second: &str
     }
 }
 
-const PLAYLIST_WILDCARD: &str = "Wiedergabelisten (*.m3u8;*.m3u)|*.m3u8;*.m3u|Alle Dateien (*.*)|*.*";
+const PLAYLIST_WILDCARD: &str = tl!("Wiedergabelisten (*.m3u8;*.m3u)|*.m3u8;*.m3u|Alle Dateien (*.*)|*.*");
 
 /// Die Titelliste als Datei speichern, mit allen Titeln, auch den ausgeblendeten
 fn export_list(rc: &AppRc, frame: Frame) {
     let Ok((items, dir)) = rc.try_borrow().map(|a| (a.p.export_items(), a.p.settings.last_dir.clone())) else { return };
     if items.is_empty() {
-        with(rc, |a| a.message("Die Titelliste ist leer.", true));
+        with(rc, |a| a.message(t("Die Titelliste ist leer."), true));
         return;
     }
     let mut b = FileDialog::builder(&frame)
-        .with_message("Titelliste exportieren")
-        .with_wildcard(PLAYLIST_WILDCARD)
-        .with_default_file("Titelliste.m3u8")
+        .with_message(t("Titelliste exportieren"))
+        .with_wildcard(t(PLAYLIST_WILDCARD))
+        .with_default_file(t("Titelliste.m3u8"))
         .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt);
     if let Some(d) = &dir {
         b = b.with_default_dir(&d.to_string_lossy());
@@ -893,8 +958,8 @@ fn export_list(rc: &AppRc, frame: Frame) {
         path = name.into();
     }
     let text = match playlist::write(&path, &items) {
-        Ok(()) => format!("Titelliste exportiert, Titel: {}.", items.len()),
-        Err(e) => format!("Die Titelliste konnte nicht gespeichert werden: {e}"),
+        Ok(()) => tf!("Titelliste exportiert, Titel: {}.", items.len()),
+        Err(e) => tf!("Die Titelliste konnte nicht gespeichert werden: {}", e),
     };
     with(rc, |a| a.message(&text, true));
 }
@@ -902,8 +967,8 @@ fn export_list(rc: &AppRc, frame: Frame) {
 fn import_dialog(rc: &AppRc, frame: Frame) {
     let Ok(dir) = rc.try_borrow().map(|a| a.p.settings.last_dir.clone()) else { return };
     let mut b = FileDialog::builder(&frame)
-        .with_message("Titelliste importieren")
-        .with_wildcard(PLAYLIST_WILDCARD)
+        .with_message(t("Titelliste importieren"))
+        .with_wildcard(t(PLAYLIST_WILDCARD))
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist);
     if let Some(d) = &dir {
         b = b.with_default_dir(&d.to_string_lossy());
@@ -924,7 +989,7 @@ fn import_playlist(rc: &AppRc, frame: Frame, file: &Path, play: bool) {
     let files = match playlist::read(file) {
         Ok(v) => v,
         Err(e) => {
-            with(rc, |a| a.message(&format!("„{name}“ konnte nicht gelesen werden: {e}"), true));
+            with(rc, |a| a.message(&tf!("„{}“ konnte nicht gelesen werden: {}", name, e), true));
             return;
         }
     };
@@ -934,12 +999,12 @@ fn import_playlist(rc: &AppRc, frame: Frame, file: &Path, play: bool) {
         return;
     };
     if files.is_empty() {
-        with(rc, |a| a.message(&format!("In „{name}“ stehen keine Moduldateien."), true));
+        with(rc, |a| a.message(&tf!("In „{}“ stehen keine Moduldateien.", name), true));
         return;
     }
     let replace = empty || {
-        let text = format!("Titel in „{name}“: {}.\n\nDie bisherige Titelliste ersetzen oder unten anhängen?", files.len());
-        match ask_choice(frame, &text, "Titelliste importieren", "&Ersetzen", "&Anhängen") {
+        let text = tf!("Titel in „{}“: {}.\n\nDie bisherige Titelliste ersetzen oder unten anhängen?", name, files.len());
+        match ask_choice(frame, &text, t("Titelliste importieren"), t("&Ersetzen"), t("&Anhängen")) {
             Some(r) => r,
             None => return,
         }
@@ -951,9 +1016,9 @@ fn import_playlist(rc: &AppRc, frame: Frame, file: &Path, play: bool) {
         if replace {
             a.show_now_playing();
         }
-        let mut text = format!("Titelliste importiert, Titel: {}.", r.total);
+        let mut text = tf!("Titelliste importiert, Titel: {}.", r.total);
         if r.hidden > 0 {
-            text += &format!(" Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", r.hidden);
+            text += &tf!(" Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", r.hidden);
         }
         a.message(&text, true);
         if let (true, false, Some(i)) = (play, a.p.is_loaded(), r.first) {
@@ -978,9 +1043,26 @@ fn dispatch(rc: &AppRc, frame: Frame, id: i32) {
             }
         }
         ID_GOTO => goto_position(rc, frame),
-        ID_HELP_KEYS => message_box(frame, HELP_TEXT, "Tastenkürzel"),
+        ID_HELP_KEYS => message_box(frame, if en() { HELP_TEXT_EN } else { HELP_TEXT }, t("Tastenkürzel")),
+        id if (ID_LANGUAGE..ID_LANGUAGE + LANGUAGES.len() as i32).contains(&id) => {
+            let code = LANGUAGES[(id - ID_LANGUAGE) as usize].0;
+            let changed = with(rc, |a| {
+                let changed = a.p.settings.language != code;
+                a.p.settings.language = code.to_string();
+                a.p.mark_dirty();
+                changed
+            });
+            if changed == Some(true) {
+                // Wer die Sprache wechselt, versteht die bisherige vielleicht nicht
+                message_box(
+                    frame,
+                    "Die Sprache wird nach einem Neustart des MOD Players übernommen.\n\nThe language will change after MOD Player is restarted.",
+                    "Sprache / Language",
+                );
+            }
+        }
         ID_SOUND_DIALOG | ID_PROFILE_CUSTOM => sound_dialog(rc, frame),
-        ID_ABOUT => message_box(frame, &about_text(), "Über MOD Player"),
+        ID_ABOUT => message_box(frame, &about_text(), t("Über MOD Player")),
         ID_EXIT => frame.close(false),
         _ => {
             with(rc, |a| a.command(id));
@@ -1024,11 +1106,11 @@ fn stereo_index(v: i32) -> usize {
 }
 
 const SOUND_SLIDERS: [SliderDef; 10] = [
-    SliderDef { label: "&Bässe:", min: -6, max: 12, unit: Unit::Db, get: |s| s.bass_db, set: |s, v| s.bass_db = v },
-    SliderDef { label: "&Mitten:", min: -6, max: 6, unit: Unit::Db, get: |s| s.mid_db, set: |s, v| s.mid_db = v },
-    SliderDef { label: "&Höhen:", min: -6, max: 12, unit: Unit::Db, get: |s| s.treble_db, set: |s, v| s.treble_db = v },
+    SliderDef { label: tl!("&Bässe:"), min: -6, max: 12, unit: Unit::Db, get: |s| s.bass_db, set: |s, v| s.bass_db = v },
+    SliderDef { label: tl!("&Mitten:"), min: -6, max: 6, unit: Unit::Db, get: |s| s.mid_db, set: |s, v| s.mid_db = v },
+    SliderDef { label: tl!("&Höhen:"), min: -6, max: 12, unit: Unit::Db, get: |s| s.treble_db, set: |s, v| s.treble_db = v },
     SliderDef {
-        label: "&Stereobreite (außer MOD):",
+        label: tl!("&Stereobreite (außer MOD):"),
         min: 0,
         max: 200,
         unit: Unit::Percent,
@@ -1036,25 +1118,25 @@ const SOUND_SLIDERS: [SliderDef; 10] = [
         set: |s, v| s.stereo_separation = v,
     },
     SliderDef {
-        label: "Stereobreite bei MO&D:",
+        label: tl!("Stereobreite bei MO&D:"),
         min: 0,
         max: 200,
         unit: Unit::Percent,
         get: |s| s.stereo_mod,
         set: |s, v| s.stereo_mod = v,
     },
-    SliderDef { label: "Ha&ll:", min: 0, max: 100, unit: Unit::OffPercent, get: |s| s.reverb, set: |s, v| s.reverb = v },
+    SliderDef { label: tl!("Ha&ll:"), min: 0, max: 100, unit: Unit::OffPercent, get: |s| s.reverb, set: |s, v| s.reverb = v },
     SliderDef {
-        label: "&Raumgröße:",
+        label: tl!("&Raumgröße:"),
         min: 0,
         max: 100,
         unit: Unit::Percent,
         get: |s| s.reverb_room,
         set: |s, v| s.reverb_room = v,
     },
-    SliderDef { label: "&Verstärkung:", min: -12, max: 12, unit: Unit::Db, get: |s| s.preamp_db, set: |s, v| s.preamp_db = v },
-    SliderDef { label: "&Tempo:", min: 50, max: 200, unit: Unit::Percent, get: |s| s.tempo, set: |s, v| s.tempo = v },
-    SliderDef { label: "T&onhöhe:", min: -12, max: 12, unit: Unit::Semitones, get: |s| s.pitch, set: |s, v| s.pitch = v },
+    SliderDef { label: tl!("&Verstärkung:"), min: -12, max: 12, unit: Unit::Db, get: |s| s.preamp_db, set: |s, v| s.preamp_db = v },
+    SliderDef { label: tl!("&Tempo:"), min: 50, max: 200, unit: Unit::Percent, get: |s| s.tempo, set: |s, v| s.tempo = v },
+    SliderDef { label: tl!("T&onhöhe:"), min: -12, max: 12, unit: Unit::Semitones, get: |s| s.pitch, set: |s, v| s.pitch = v },
 ];
 
 /// (sichtbar, gesprochen)
@@ -1074,11 +1156,11 @@ fn value_text(unit: Unit, v: i32) -> (String, String) {
         (shown, spoken)
     };
     match unit {
-        Unit::Db => signed("Dezibel", "Dezibel", "dB"),
-        Unit::Semitones => signed("Halbton", "Halbtöne", if v.abs() == 1 { "Halbton" } else { "Halbtöne" }),
-        Unit::Percent => (format!("{v} %"), format!("{v} Prozent")),
-        Unit::OffPercent if v == 0 => ("aus".into(), "aus".into()),
-        Unit::OffPercent => (format!("{v} %"), format!("{v} Prozent")),
+        Unit::Db => signed(t("Dezibel"), t("Dezibel"), "dB"),
+        Unit::Semitones => signed(t("Halbton"), t("Halbtöne"), if v.abs() == 1 { t("Halbton") } else { t("Halbtöne") }),
+        Unit::Percent => (format!("{v} %"), tf!("{} Prozent", v)),
+        Unit::OffPercent if v == 0 => (t("aus").into(), t("aus").into()),
+        Unit::OffPercent => (format!("{v} %"), tf!("{} Prozent", v)),
     }
 }
 
@@ -1134,12 +1216,12 @@ fn change_sound(rc: &AppRc, ctl: &SoundCtl, f: impl FnOnce(&mut Settings)) {
 
 fn sound_dialog(rc: &AppRc, frame: Frame) {
     let Ok(snapshot) = rc.try_borrow().map(|a| a.p.settings.clone()) else { return };
-    let dlg = Dialog::builder(&frame, "Klangeinstellungen").build();
+    let dlg = Dialog::builder(&frame, t("Klangeinstellungen")).build();
     let dip = |v: i32| dlg.from_dip_int(v);
 
     let root = BoxSizer::builder(Orientation::Vertical).build();
     let intro = StaticText::builder(&dlg)
-        .with_label("Änderungen sind sofort hörbar. „Abbrechen“ stellt den vorherigen Klang wieder her.")
+        .with_label(t("Änderungen sind sofort hörbar. „Abbrechen“ stellt den vorherigen Klang wieder her."))
         .build();
     root.add(&intro, 0, SizerFlag::All, dip(10));
 
@@ -1150,7 +1232,7 @@ fn sound_dialog(rc: &AppRc, frame: Frame) {
         grid.add(&l, 0, SizerFlag::AlignCenterVertical, 0);
     };
     let add_slider = |def: &SliderDef| {
-        add_label(def.label);
+        add_label(t(def.label));
         let s = Slider::builder(&dlg)
             .with_min_value(def.min)
             .with_max_value(def.max)
@@ -1158,7 +1240,7 @@ fn sound_dialog(rc: &AppRc, frame: Frame) {
             .with_natural_keys(true)
             .build();
         s.set_min_size(Size::new(dip(260), -1));
-        s.set_accessibility_label(&plain(def.label).trim_end_matches(':').to_string());
+        s.set_accessibility_label(&plain(t(def.label)).trim_end_matches(':').to_string());
         grid.add(&s, 1, SizerFlag::Expand | SizerFlag::AlignCenterVertical, 0);
         let t = StaticText::builder(&dlg).with_label("").build();
         t.set_min_size(Size::new(dip(90), -1));
@@ -1183,26 +1265,26 @@ fn sound_dialog(rc: &AppRc, frame: Frame) {
 
     // Reihenfolge = Tab-Reihenfolge
     let profile = add_choice(
-        "Klang&profil:",
-        vec!["Wie im Video".into(), "Original (unbearbeitet)".into(), "Benutzerdefiniert".into()],
+        t("Klang&profil:"),
+        vec![t("Wie im Video").into(), t("Original (unbearbeitet)").into(), t("Benutzerdefiniert").into()],
     );
     let s_bass = add_slider(&SOUND_SLIDERS[0]);
     let s_mid = add_slider(&SOUND_SLIDERS[1]);
     let s_treble = add_slider(&SOUND_SLIDERS[2]);
-    let interp_items: Vec<String> = INTERPOLATION.iter().map(|(_, l)| plain(l)).collect();
+    let interp_items: Vec<String> = INTERPOLATION.iter().map(|(_, l)| plain(t(l))).collect();
     let s_stereo = add_slider(&SOUND_SLIDERS[3]);
-    let interp = add_choice("&Interpolation (außer MOD):", interp_items.clone());
+    let interp = add_choice(t("&Interpolation (außer MOD):"), interp_items.clone());
     let s_stereo_mod = add_slider(&SOUND_SLIDERS[4]);
-    let interp_mod = add_choice("I&nterpolation bei MOD (nur ohne Amiga-Klang):", interp_items);
-    let amiga = add_choice("&Amiga-Klang (nur MOD):", AMIGA.iter().map(|(_, l)| plain(l)).collect());
-    let crossfeed = add_check("Kopfhörer-&Crossfeed (mildert hart links oder rechts liegende Kanäle)");
+    let interp_mod = add_choice(t("I&nterpolation bei MOD (nur ohne Amiga-Klang):"), interp_items);
+    let amiga = add_choice(t("&Amiga-Klang (nur MOD):"), AMIGA.iter().map(|(_, l)| plain(t(l))).collect());
+    let crossfeed = add_check(t("Kopfhörer-&Crossfeed (mildert hart links oder rechts liegende Kanäle)"));
     let s_reverb = add_slider(&SOUND_SLIDERS[5]);
     let s_room = add_slider(&SOUND_SLIDERS[6]);
-    let normalize = add_check("Lautstärke an&gleichen wie bei YouTube (−14 LUFS, mit Limiter)");
+    let normalize = add_check(t("Lautstärke an&gleichen wie bei YouTube (−14 LUFS, mit Limiter)"));
     let s_preamp = add_slider(&SOUND_SLIDERS[7]);
     let s_tempo = add_slider(&SOUND_SLIDERS[8]);
     let s_pitch = add_slider(&SOUND_SLIDERS[9]);
-    add_label("Lautheit des Titels:");
+    add_label(t("Lautheit des Titels:"));
     let info = StaticText::builder(&dlg).with_label("").build();
     grid.add(&info, 0, SizerFlag::AlignCenterVertical, 0);
     grid.add_spacer(1);
@@ -1210,7 +1292,7 @@ fn sound_dialog(rc: &AppRc, frame: Frame) {
 
     let buttons = BoxSizer::builder(Orientation::Horizontal).build();
     let ok = Button::builder(&dlg).with_id(ID_OK).with_label("OK").build();
-    let cancel = Button::builder(&dlg).with_id(ID_CANCEL).with_label("Abbrechen").build();
+    let cancel = Button::builder(&dlg).with_id(ID_CANCEL).with_label(t("Abbrechen")).build();
     ok.set_default();
     buttons.add_stretch_spacer(1);
     buttons.add(&ok, 0, SizerFlag::Right, dip(6));
@@ -1293,15 +1375,25 @@ fn sound_dialog(rc: &AppRc, frame: Frame) {
         a.sound_info = None;
         if res == ID_OK {
             a.p.mark_dirty();
-            a.message("Klangeinstellungen übernommen.", false);
+            a.message(t("Klangeinstellungen übernommen."), false);
         } else {
             a.p.settings.copy_sound_from(&snapshot);
             a.p.settings_changed();
             a.sync_menus();
-            a.message("Klangeinstellungen verworfen, vorheriger Klang wiederhergestellt.", true);
+            a.message(t("Klangeinstellungen verworfen, vorheriger Klang wiederhergestellt."), true);
         }
     });
     dlg.destroy();
+}
+
+/// Rückfrage mit Ja und Nein (vorgewählt)
+fn ask_yes_no(frame: Frame, text: &str, caption: &str) -> bool {
+    let dlg = MessageDialog::builder(&frame, text, caption)
+        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::NoDefault | MessageDialogStyle::IconQuestion)
+        .build();
+    // Sonst stünden dort die Knöpfe in der Sprache von Windows
+    dlg.set_yes_no_labels(t("&Ja"), t("&Nein"));
+    dlg.show_modal() == ID_YES
 }
 
 fn message_box(frame: Frame, text: &str, caption: &str) {
@@ -1312,12 +1404,7 @@ fn message_box(frame: Frame, text: &str, caption: &str) {
 }
 
 fn about_text() -> String {
-    format!(
-        "MOD Player {}\n\nSpielt Tracker-Module (MOD, S3M, XM, IT und {} weitere Formate) in derselben Qualität wie die bekannten Web-Player.\n\nWiedergabe: libopenmpt {}\nOberfläche: wxWidgets über wxDragon (native Windows-Steuerelemente)\n\nTastenkürzel: F1",
-        env!("CARGO_PKG_VERSION"),
-        openmpt::supported_extensions().len().saturating_sub(4),
-        openmpt::library_version()
-    )
+    tf!("MOD Player {}\n\nSpielt Tracker-Module (MOD, S3M, XM, IT und {} weitere Formate) in derselben Qualität wie die bekannten Web-Player.\n\nWiedergabe: libopenmpt {}\nOberfläche: wxWidgets über wxDragon (native Windows-Steuerelemente)\n\nTastenkürzel: F1", env!("CARGO_PKG_VERSION"), openmpt::supported_extensions().len().saturating_sub(4), openmpt::library_version())
 }
 
 fn add_files(rc: &AppRc, frame: Frame) {
@@ -1325,9 +1412,9 @@ fn add_files(rc: &AppRc, frame: Frame) {
         return;
     };
     let pattern: Vec<String> = exts.iter().map(|e| format!("*.{e}")).collect();
-    let wildcard = format!("Tracker-Module und ZIP-Archive|{};*.zip|Alle Dateien (*.*)|*.*", pattern.join(";"));
+    let wildcard = tf!("Tracker-Module und ZIP-Archive|{};*.zip|Alle Dateien (*.*)|*.*", pattern.join(";"));
     let mut b = FileDialog::builder(&frame)
-        .with_message("Module hinzufügen")
+        .with_message(t("Module hinzufügen"))
         .with_wildcard(&wildcard)
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist | FileDialogStyle::Multiple);
     if let Some(d) = &dir {
@@ -1352,10 +1439,7 @@ fn add_files(rc: &AppRc, frame: Frame) {
 fn remove_selected(rc: &AppRc, frame: Frame) {
     let Ok(ask) = rc.try_borrow().map(|a| a.remove_question()) else { return };
     if let Some(text) = ask {
-        let dlg = MessageDialog::builder(&frame, &text, "Titelliste")
-            .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::NoDefault | MessageDialogStyle::IconQuestion)
-            .build();
-        if dlg.show_modal() != ID_YES {
+        if !ask_yes_no(frame, &text, t("Titelliste")) {
             return;
         }
     }
@@ -1365,16 +1449,16 @@ fn remove_selected(rc: &AppRc, frame: Frame) {
 /// Beschriftung eines Ordners im Baum: Name und Zahl aller Titel darin
 fn folder_label(name: &str, files: usize) -> String {
     if files == 1 {
-        format!("{name}, 1 Titel")
+        tf!("{}, 1 Titel", name)
     } else {
-        format!("{name}, {files} Titel")
+        tf!("{}, {} Titel", name, files)
     }
 }
 
 fn add_folder(rc: &AppRc, frame: Frame) {
     let Ok(dir) = rc.try_borrow().map(|a| a.p.settings.last_dir.clone()) else { return };
     let start = dir.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let dlg = DirDialog::builder(&frame, "Ordner mit Modulen hinzufügen", &start).build();
+    let dlg = DirDialog::builder(&frame, t("Ordner mit Modulen hinzufügen"), &start).build();
     if dlg.show_modal() != ID_OK {
         return;
     }
@@ -1393,21 +1477,18 @@ fn clear_list(rc: &AppRc, frame: Frame) {
         return;
     }
     let text = if hidden == 0 {
-        "Alle Titel aus der Liste entfernen?\n\nDie Dateien selbst bleiben erhalten.".to_string()
+        t("Alle Titel aus der Liste entfernen?\n\nDie Dateien selbst bleiben erhalten.").to_string()
     } else {
-        format!("Alle Titel aus der Liste entfernen, auch die ausgeblendeten ({hidden}), die gerade nicht gefunden werden?\n\nDie Dateien selbst bleiben erhalten.")
+        tf!("Alle Titel aus der Liste entfernen, auch die ausgeblendeten ({}), die gerade nicht gefunden werden?\n\nDie Dateien selbst bleiben erhalten.", hidden)
     };
-    let dlg = MessageDialog::builder(&frame, &text, "Liste leeren")
-        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::NoDefault | MessageDialogStyle::IconQuestion)
-        .build();
-    if dlg.show_modal() != ID_YES {
+    if !ask_yes_no(frame, &text, t("Liste leeren")) {
         return;
     }
     with(rc, |a| {
         a.p.clear();
         a.rebuild_list(None);
         a.show_now_playing();
-        a.message("Titelliste geleert.", true);
+        a.message(t("Titelliste geleert."), true);
     });
 }
 
@@ -1415,8 +1496,8 @@ fn goto_position(rc: &AppRc, frame: Frame) {
     let Ok(Some((pos, dur))) = rc.try_borrow().map(|a| a.p.position()) else { return };
     let dlg = TextEntryDialog::builder(
         &frame,
-        &format!("Zeit eingeben, z. B. 1:30 (Länge {}):", fmt_time(dur)),
-        "Gehe zu Position",
+        &tf!("Zeit eingeben, z. B. 1:30 (Länge {}):", fmt_time(dur)),
+        t("Gehe zu Position"),
     )
     .with_default_value(&fmt_time(pos))
     .build();
@@ -1430,7 +1511,7 @@ fn goto_position(rc: &AppRc, frame: Frame) {
             a.sync_pos_slider(false);
             a.announce(&format!("Position {}", speak_time(s.min(dur))));
         }
-        None => a.message("Ungültige Zeitangabe. Beispiel: 1:30", true),
+        None => a.message(t("Ungültige Zeitangabe. Beispiel: 1:30"), true),
     });
 }
 
@@ -1501,25 +1582,25 @@ impl App {
         }
         if c.report {
             let text = match (c.back, c.hidden) {
-                (0, 0) => "Liste aktualisiert, kein Titel fehlt.".to_string(),
-                (_, 0) => format!("Liste aktualisiert. Wieder da: {}. Kein Titel fehlt mehr.", c.back),
-                _ => format!("Liste aktualisiert. Wieder da: {}. Ausgeblendet, weil nicht gefunden: {}.", c.back, c.hidden),
+                (0, 0) => t("Liste aktualisiert, kein Titel fehlt.").to_string(),
+                (_, 0) => tf!("Liste aktualisiert. Wieder da: {}. Kein Titel fehlt mehr.", c.back),
+                _ => tf!("Liste aktualisiert. Wieder da: {}. Ausgeblendet, weil nicht gefunden: {}.", c.back, c.hidden),
             };
             self.message(&text, true);
         } else if c.gone > 0 {
-            self.message(&format!("Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", c.hidden), false);
+            self.message(&tf!("Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", c.hidden), false);
         }
     }
 
     fn entry_status(&self, i: usize) -> &'static str {
         if self.p.current == Some(i) && self.p.now.is_some() {
             if self.p.is_paused() {
-                "pausiert"
+                t("pausiert")
             } else {
-                "läuft"
+                t("läuft")
             }
         } else if self.p.entries[i].error {
-            "Fehler"
+            t("Fehler")
         } else {
             ""
         }
@@ -1570,11 +1651,11 @@ impl App {
         self.p.mark_dirty();
         self.rebuild_list(keep.and_then(|s| s.remap(&map)));
         let scope = match &folder {
-            Some((_, name)) => format!("Ordner {name}"),
-            None => "ganze Liste".to_string(),
+            Some((_, name)) => tf!("Ordner {}", name),
+            None => t("ganze Liste").to_string(),
         };
-        let dir = if desc { "absteigend" } else { "aufsteigend" };
-        self.message(&format!("Sortiert {}, {dir}: {scope}.", SORTS[k].2), true);
+        let dir = if desc { t("absteigend") } else { t("aufsteigend") };
+        self.message(&tf!("Sortiert {}, {}: {}.", t(SORTS[k].2), dir, scope), true);
     }
 
     /// Wählt den Titel im Baum aus, falls ihn die Suche nicht ausblendet
@@ -1586,7 +1667,7 @@ impl App {
         // Beim Weiterschalten verschwundene Titel ausblenden
         if self.p.take_hidden() > 0 {
             self.refresh_view();
-            let text = format!("Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", self.p.hidden_count());
+            let text = tf!("Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", self.p.hidden_count());
             self.message(&text, false);
         }
         for i in self.p.take_changed() {
@@ -1596,7 +1677,7 @@ impl App {
 
     fn after_add(&mut self, r: AddResult, play_first: bool) {
         if r.found == 0 {
-            self.message("Keine unterstützten Moduldateien gefunden.", true);
+            self.message(t("Keine unterstützten Moduldateien gefunden."), true);
             return;
         }
         // Neue Titel kommen in ihren Ordner im Baum; die Nummern haben sich dabei geändert
@@ -1604,9 +1685,9 @@ impl App {
         self.rebuild_list(keep);
         let will_play = r.first.is_some() && (play_first || !self.p.is_loaded());
         let text = match r.added {
-            0 => "Die Titel sind bereits in der Liste.".to_string(),
-            1 => "1 Titel hinzugefügt.".to_string(),
-            n => format!("{n} Titel hinzugefügt."),
+            0 => t("Die Titel sind bereits in der Liste.").to_string(),
+            1 => t("1 Titel hinzugefügt.").to_string(),
+            n => tf!("{} Titel hinzugefügt.", n),
         };
         self.message(&text, !will_play);
         if let (true, Some(first)) = (will_play, r.first) {
@@ -1620,10 +1701,7 @@ impl App {
         let node = self.ptree.node(n)?;
         let count = self.ptree.entries_under(n).len();
         match node.kind {
-            playtree::Kind::Folder { .. } if count > 1 => Some(format!(
-                "Den Ordner „{}“ mit {count} Titeln aus der Liste entfernen?\n\nDie Dateien selbst bleiben erhalten.",
-                node.name
-            )),
+            playtree::Kind::Folder { .. } if count > 1 => Some(tf!("Den Ordner „{}“ mit {} Titeln aus der Liste entfernen?\n\nDie Dateien selbst bleiben erhalten.", node.name, count)),
             _ => None,
         }
     }
@@ -1631,13 +1709,13 @@ impl App {
     /// Den ausgewählten Titel aus der Liste nehmen, bei einem Ordner alle Titel darin
     fn remove_node(&mut self) {
         let Some(n) = self.ptree.selected() else {
-            self.message("Kein Titel ausgewählt.", true);
+            self.message(t("Kein Titel ausgewählt."), true);
             return;
         };
         let mut gone = self.ptree.entries_under(n);
         gone.sort_unstable();
         if gone.is_empty() {
-            self.message("Kein Titel ausgewählt.", true);
+            self.message(t("Kein Titel ausgewählt."), true);
             return;
         }
         let folder = self.ptree.node(n).and_then(|x| match x.kind {
@@ -1645,10 +1723,10 @@ impl App {
             playtree::Kind::File(_) => None,
         });
         let text = match (&folder, gone.as_slice()) {
-            (Some(name), [_]) => format!("Ordner „{name}“ mit 1 Titel aus der Liste entfernt."),
-            (Some(name), _) => format!("Ordner „{name}“ mit {} Titeln aus der Liste entfernt.", gone.len()),
-            (None, [i]) => format!("„{}“ aus der Liste entfernt.", self.p.entries[*i].name),
-            (None, _) => format!("{} Titel aus der Liste entfernt.", gone.len()),
+            (Some(name), [_]) => tf!("Ordner „{}“ mit 1 Titel aus der Liste entfernt.", name),
+            (Some(name), _) => tf!("Ordner „{}“ mit {} Titeln aus der Liste entfernt.", name, gone.len()),
+            (None, [i]) => tf!("„{}“ aus der Liste entfernt.", self.p.entries[*i].name),
+            (None, _) => tf!("{} Titel aus der Liste entfernt.", gone.len()),
         };
         let is_gone = |i: usize| gone.binary_search(&i).is_ok();
         let was_current = self.p.current.is_some_and(is_gone);
@@ -1672,9 +1750,9 @@ impl App {
                 self.refresh_changed_rows();
                 let Some(entry) = self.p.entries.get(i) else { return };
                 let text = if entry.missing {
-                    format!("„{}“ wurde nicht gefunden und ist jetzt ausgeblendet. F5 prüft erneut.", entry.name)
+                    tf!("„{}“ wurde nicht gefunden und ist jetzt ausgeblendet. F5 prüft erneut.", entry.name)
                 } else {
-                    format!("„{}“ konnte nicht geladen werden: {e}", entry.name)
+                    tf!("„{}“ konnte nicht geladen werden: {}", entry.name, e)
                 };
                 self.message(&text, true);
             }
@@ -1692,7 +1770,7 @@ impl App {
             let mut text = self.p.entries[c].display_title().to_string();
             if let Some(np) = &self.p.now {
                 if !np.artist.is_empty() {
-                    text += &format!(" von {}", np.artist);
+                    text += &tf!(" von {}", np.artist);
                 }
             }
             self.announce(&text);
@@ -1704,15 +1782,15 @@ impl App {
             let paused = self.p.toggle_pause();
             self.refresh_changed_rows();
             self.update_transport();
-            self.announce(if paused { "Pause" } else { "Wiedergabe" });
+            self.announce(if paused { t("Pause") } else { t("Wiedergabe") });
         } else if let Some(i) =
             self.selected_entry().or(self.p.current.filter(|&c| self.ptree.has_entry(c))).or(self.view.first().copied())
         {
             self.play_entry(i, false, true);
         } else if self.p.hidden_count() > 0 {
-            self.message("Kein Titel der Liste ist gerade da. F5 prüft erneut.", true);
+            self.message(t("Kein Titel der Liste ist gerade da. F5 prüft erneut."), true);
         } else {
-            self.message("Die Titelliste ist leer. Mit Strg+O Dateien hinzufügen.", true);
+            self.message(t("Die Titelliste ist leer. Mit Strg+O Dateien hinzufügen."), true);
         }
     }
 
@@ -1733,22 +1811,24 @@ impl App {
     fn say_status(&self) {
         let text = match (&self.p.now, self.p.current, self.p.position()) {
             (Some(np), Some(c), Some((pos, dur))) => {
-                let mut t = self.p.entries[c].display_title().to_string();
+                let mut name = self.p.entries[c].display_title().to_string();
                 if !np.artist.is_empty() {
-                    t += &format!(" von {}", np.artist);
+                    name += &tf!(" von {}", np.artist);
                 }
-                let state = if self.p.is_paused() { "Pausiert" } else { "Läuft" };
-                format!(
-                    "{t}. {state}, {} von {}. Titel {} von {}. Lautstärke {} Prozent{}.",
+                let state = if self.p.is_paused() { t("Pausiert") } else { t("Läuft") };
+                tf!(
+                    "{}. {}, {} von {}. Titel {} von {}. Lautstärke {} Prozent{}.",
+                    name,
+                    state,
                     speak_time(pos),
                     speak_time(dur),
                     self.p.entries[..=c].iter().filter(|e| !e.missing).count(),
                     self.p.visible_count(),
                     (self.p.settings.volume * 100.0).round(),
-                    if self.p.is_muted() { ", stumm" } else { "" }
+                    if self.p.is_muted() { t(", stumm") } else { "" }
                 )
             }
-            _ => format!("Keine Wiedergabe. {} Titel in der Liste.", self.p.visible_count()),
+            _ => tf!("Keine Wiedergabe. {} Titel in der Liste.", self.p.visible_count()),
         };
         self.announce(&text);
     }
@@ -1766,7 +1846,7 @@ impl App {
                     self.p.stop();
                     self.refresh_changed_rows();
                     self.show_now_playing();
-                    self.announce("Gestoppt");
+                    self.announce(t("Gestoppt"));
                 }
             }
             ID_NEXT => match self.p.play_next(false) {
@@ -1774,19 +1854,19 @@ impl App {
                 None => {
                     self.refresh_changed_rows();
                     self.show_now_playing();
-                    self.message("Kein abspielbarer Titel gefunden.", true);
+                    self.message(t("Kein abspielbarer Titel gefunden."), true);
                 }
             },
             ID_PREV => match self.p.play_prev() {
                 Prev::Restarted => {
                     self.sync_pos_slider(false);
-                    self.announce("Titelanfang");
+                    self.announce(t("Titelanfang"));
                 }
                 Prev::Played => self.after_track_change(true, true),
                 Prev::Failed(i, e) => {
                     self.refresh_changed_rows();
                     let name = self.p.entries.get(i).map(|e| e.name.clone()).unwrap_or_default();
-                    self.message(&format!("„{name}“ konnte nicht geladen werden: {e}"), true);
+                    self.message(&tf!("„{}“ konnte nicht geladen werden: {}", name, e), true);
                 }
                 Prev::Nothing => {}
             },
@@ -1806,7 +1886,7 @@ impl App {
                 self.p.settings.shuffle = on;
                 self.p.mark_dirty();
                 self.m.shuffle.check(on);
-                self.announce(if on { "Zufällige Reihenfolge an" } else { "Zufällige Reihenfolge aus" });
+                self.announce(if on { t("Zufällige Reihenfolge an") } else { t("Zufällige Reihenfolge aus") });
             }
             ID_VOL_UP => self.step_volume(5),
             ID_VOL_DOWN => self.step_volume(-5),
@@ -1815,50 +1895,50 @@ impl App {
                 self.p.set_muted(muted);
                 self.m.mute.check(muted);
                 self.update_status_bar();
-                self.announce(if muted { "Stumm" } else { "Ton an" });
+                self.announce(if muted { t("Stumm") } else { t("Ton an") });
             }
             id if (ID_INTERP..ID_INTERP + INTERPOLATION.len() as i32).contains(&id) => {
                 let (v, label) = INTERPOLATION[(id - ID_INTERP) as usize];
                 self.p.settings.interpolation = v;
-                self.sound_changed(&format!("Interpolation außer MOD: {}", plain(label)));
+                self.sound_changed(&tf!("Interpolation außer MOD: {}", plain(t(label))));
             }
             id if (ID_STEREO..ID_STEREO + STEREO.len() as i32).contains(&id) => {
                 let (v, label) = STEREO[(id - ID_STEREO) as usize];
                 self.p.settings.stereo_separation = v;
-                self.sound_changed(&format!("Stereobreite außer MOD: {}", plain(label)));
+                self.sound_changed(&tf!("Stereobreite außer MOD: {}", plain(t(label))));
             }
             id if (ID_INTERP_MOD..ID_INTERP_MOD + INTERPOLATION.len() as i32).contains(&id) => {
                 let (v, label) = INTERPOLATION[(id - ID_INTERP_MOD) as usize];
                 self.p.settings.interpolation_mod = v;
-                self.sound_changed(&format!("Interpolation bei MOD: {}", plain(label)));
+                self.sound_changed(&tf!("Interpolation bei MOD: {}", plain(t(label))));
             }
             id if (ID_STEREO_MOD..ID_STEREO_MOD + STEREO.len() as i32).contains(&id) => {
                 let (v, label) = STEREO[(id - ID_STEREO_MOD) as usize];
                 self.p.settings.stereo_mod = v;
-                self.sound_changed(&format!("Stereobreite bei MOD: {}", plain(label)));
+                self.sound_changed(&tf!("Stereobreite bei MOD: {}", plain(t(label))));
             }
             id if (ID_AMIGA..ID_AMIGA + AMIGA.len() as i32).contains(&id) => {
                 let (v, label) = AMIGA[(id - ID_AMIGA) as usize];
                 self.p.settings.amiga = v.to_string();
-                self.sound_changed(&format!("Amiga-Klang: {}", plain(label)));
+                self.sound_changed(&tf!("Amiga-Klang: {}", plain(t(label))));
             }
             ID_PROFILE_VIDEO => {
                 self.p.settings.apply_profile(Profile::Video);
-                self.sound_changed("Profil: Wie im Video");
+                self.sound_changed(t("Profil: Wie im Video"));
             }
             ID_PROFILE_ORIGINAL => {
                 self.p.settings.apply_profile(Profile::Original);
-                self.sound_changed("Profil: Original, unbearbeitet");
+                self.sound_changed(t("Profil: Original, unbearbeitet"));
             }
             ID_NORMALIZE => {
                 let on = !self.p.settings.normalize;
                 self.p.settings.normalize = on;
-                self.sound_changed(if on { "Lautstärkeausgleich an" } else { "Lautstärkeausgleich aus" });
+                self.sound_changed(if on { t("Lautstärkeausgleich an") } else { t("Lautstärkeausgleich aus") });
             }
             ID_CROSSFEED => {
                 let on = !self.p.settings.crossfeed;
                 self.p.settings.crossfeed = on;
-                self.sound_changed(if on { "Kopfhörer-Crossfeed an" } else { "Kopfhörer-Crossfeed aus" });
+                self.sound_changed(if on { t("Kopfhörer-Crossfeed an") } else { t("Kopfhörer-Crossfeed aus") });
             }
             ID_FOCUS_LIST => self.focus_list(),
             ID_FOCUS_SEARCH => {
@@ -1880,7 +1960,7 @@ impl App {
                 self.ptree.full_paths = on;
                 let keep = self.ptree.selection();
                 self.rebuild_list(keep);
-                self.announce(if on { "Ordner mit vollem Pfad" } else { "Ordner nur mit Namen" });
+                self.announce(if on { t("Ordner mit vollem Pfad") } else { t("Ordner nur mit Namen") });
             }
             ID_REFRESH => self.p.scan_all(true),
             ID_SORT_NAME..=ID_SORT_FORMAT => {
@@ -1910,9 +1990,9 @@ impl App {
         self.p.settings_changed();
         self.sync_menus();
         self.announce(match mode {
-            RepeatMode::Off => "Wiederholen: aus",
-            RepeatMode::All => "Wiederholen: ganze Liste",
-            RepeatMode::One => "Wiederholen: aktueller Titel",
+            RepeatMode::Off => t("Wiederholen: aus"),
+            RepeatMode::All => t("Wiederholen: ganze Liste"),
+            RepeatMode::One => t("Wiederholen: aktueller Titel"),
         });
     }
 
@@ -1973,7 +2053,7 @@ impl App {
 
     fn show_current(&mut self) {
         let Some(c) = self.p.current else {
-            self.announce("Es läuft kein Titel.");
+            self.announce(t("Es läuft kein Titel."));
             return;
         };
         if !self.ptree.has_entry(c) && !self.filter.is_empty() {
@@ -2001,7 +2081,7 @@ impl App {
                 }
                 sub.push(file);
                 w.subline.set_label(&esc(&sub.join("   ·   ")));
-                let mut tech = vec![np.format.clone(), format!("{} Kanäle", np.channels)];
+                let mut tech = vec![np.format.clone(), tf!("{} Kanäle", np.channels)];
                 if !np.tracker.is_empty() {
                     tech.push(np.tracker.clone());
                 }
@@ -2013,29 +2093,29 @@ impl App {
                         info += &format!("{k}: {v}\n");
                     }
                 };
-                line("Titel", &np.title);
-                line("Künstler", &np.artist);
-                line("Datei", &e.name);
+                line(t("Titel"), &np.title);
+                line(t("Künstler"), &np.artist);
+                line(t("Datei"), &e.name);
                 line("Format", &np.format);
                 line("Tracker", &np.tracker);
-                line("Kanäle", &np.channels.to_string());
+                line(t("Kanäle"), &np.channels.to_string());
                 line("Orders", &np.orders.to_string());
-                line("Dauer", &fmt_time(np.duration));
-                line("Pfad", &np.path.display().to_string());
-                info += "\nNachricht und Samplenamen:\n";
+                line(t("Dauer"), &fmt_time(np.duration));
+                line(t("Pfad"), &np.path.display().to_string());
+                info += t("\nNachricht und Samplenamen:\n");
                 let msg = np.message.replace("\r\n", "\n").replace('\r', "\n");
-                info += if msg.trim().is_empty() { "(keine)" } else { msg.trim_end() };
+                info += if msg.trim().is_empty() { t("(keine)") } else { msg.trim_end() };
                 w.info.change_value(&info);
             }
             _ => {
-                w.headline.set_label("Kein Titel geladen");
+                w.headline.set_label(t("Kein Titel geladen"));
                 w.subline.set_label(if self.p.entries.is_empty() {
-                    "Mit Strg+O Dateien hinzufügen oder Dateien ins Fenster ziehen."
+                    t("Mit Strg+O Dateien hinzufügen oder Dateien ins Fenster ziehen.")
                 } else {
-                    "Titel in der Liste auswählen und die Eingabetaste drücken."
+                    t("Titel in der Liste auswählen und die Eingabetaste drücken.")
                 });
                 w.techline.set_label("");
-                w.info.change_value("Kein Titel geladen.");
+                w.info.change_value(t("Kein Titel geladen."));
             }
         }
         self.shown = (-1, -1);
@@ -2049,12 +2129,12 @@ impl App {
         let playing = self.p.is_playing();
         if self.play_label != Some(playing) {
             self.play_label = Some(playing);
-            self.w.play_btn.set_label(if playing { "&Pause" } else { "Abs&pielen" });
+            self.w.play_btn.set_label(if playing { t("&Pause") } else { t("Abs&pielen") });
         }
         let title = match self.p.current.and_then(|c| self.p.entries.get(c)) {
             Some(e) if self.p.now.is_some() => {
                 if self.p.is_paused() {
-                    format!("{} (pausiert) – MOD Player", e.display_title())
+                    tf!("{} (pausiert) – MOD Player", e.display_title())
                 } else {
                     format!("{} – MOD Player", e.display_title())
                 }
@@ -2070,8 +2150,8 @@ impl App {
 
     fn pos_text(&self) -> String {
         match self.p.position() {
-            Some((pos, dur)) => format!("{} von {}", speak_time(pos), speak_time(dur)),
-            None => "Kein Titel geladen".to_string(),
+            Some((pos, dur)) => tf!("{} von {}", speak_time(pos), speak_time(dur)),
+            None => t("Kein Titel geladen").to_string(),
         }
     }
 
@@ -2155,11 +2235,11 @@ impl App {
         self.m.mute.check(false);
         let s = self.w.vol_slider;
         s.set_value(pct);
-        s.set_accessibility_value(&format!("{pct} Prozent"));
+        s.set_accessibility_value(&tf!("{} Prozent", pct));
         if s.has_focus() {
             Accessible::notify_event(EVENT_OBJECT_VALUECHANGE, &s, AccObjectType::Client, 0);
         } else if announce {
-            self.announce(&format!("Lautstärke {pct} Prozent"));
+            self.announce(&tf!("Lautstärke {} Prozent", pct));
         }
         self.update_status_bar();
     }
@@ -2176,7 +2256,7 @@ impl App {
                 self.w.search.change_value("");
                 let keep = self.ptree.selection();
                 self.rebuild_list(keep);
-                self.announce("Suche geleert");
+                self.announce(t("Suche geleert"));
                 true
             }
             _ => false,
@@ -2187,40 +2267,28 @@ impl App {
         let main = match &self.message {
             Some((m, t)) if t.elapsed() < Duration::from_secs(6) => m.clone(),
             _ => match (self.p.current.and_then(|c| self.p.entries.get(c)), self.p.position()) {
-                (Some(e), Some((pos, dur))) if self.p.now.is_some() => format!(
-                    "{}: {}  –  {} von {}",
-                    if self.p.is_paused() { "Pausiert" } else { "Wiedergabe" },
-                    e.display_title(),
-                    fmt_time(pos),
-                    fmt_time(dur)
-                ),
-                _ => "Gestoppt".to_string(),
+                (Some(e), Some((pos, dur))) if self.p.now.is_some() => tf!("{}: {}  –  {} von {}", if self.p.is_paused() { t("Pausiert") } else { t("Wiedergabe") }, e.display_title(), fmt_time(pos), fmt_time(dur)),
+                _ => t("Gestoppt").to_string(),
             },
         };
         let total = self.p.visible_count();
         let mut count = if self.view.len() == total {
-            format!("{total} Titel · {}", fmt_time(self.p.total_duration()))
+            tf!("{} Titel · {}", total, fmt_time(self.p.total_duration()))
         } else {
-            format!("{} von {total} Titeln", self.view.len())
+            tf!("{} von {} Titeln", self.view.len(), total)
         };
-        count += &format!(
-            " · Lautstärke {} %{}",
-            (self.p.settings.volume * 100.0).round(),
-            if self.p.is_muted() { " (stumm)" } else { "" }
-        );
+        count += &tf!(" · Lautstärke {} %{}", (self.p.settings.volume * 100.0).round(), if self.p.is_muted() { t(" (stumm)") } else { "" });
         let audio = {
             let info = self.p.audio_info.lock().unwrap_or_else(|e| e.into_inner());
             match &info.error {
                 Some(err) => format!("Audio: {err}"),
-                None if info.sample_rate > 0 => format!(
-                    "{} · {:.1} kHz · {} Kanäle · {}",
+                None if info.sample_rate > 0 => tf!(
+                    "{} · {} kHz · {} Kanäle · {}",
                     info.device,
-                    info.sample_rate as f32 / 1000.0,
+                    dec((info.sample_rate as f64 / 1000.0).to_string()),
                     info.channels,
                     info.format
-                )
-                .replace(".0 kHz", " kHz")
-                .replace('.', ","),
+                ),
                 None => String::new(),
             }
         };
@@ -2306,7 +2374,7 @@ impl App {
             } else {
                 self.refresh_changed_rows();
                 self.show_now_playing();
-                self.message("Ende der Titelliste.", true);
+                self.message(t("Ende der Titelliste."), true);
             }
         }
 
@@ -2327,9 +2395,9 @@ impl App {
             if self.w.search.has_focus() {
                 let n = self.view.len();
                 self.announce(&match n {
-                    0 => "Keine Treffer".to_string(),
-                    1 => "1 Treffer".to_string(),
-                    n => format!("{n} Treffer"),
+                    0 => t("Keine Treffer").to_string(),
+                    1 => t("1 Treffer").to_string(),
+                    n => tf!("{} Treffer", n),
                 });
             }
         }
@@ -2391,17 +2459,10 @@ fn paint_pattern(dc: &AutoBufferedPaintDC, shared: &Shared, font: Option<&Font>)
             let vis_ch = ((w - 2 * pad - rn_w + cw) / cell_w).clamp(1, nch);
             let vis_rows = ((h - top - 4) / lh).max(1);
             let center = vis_rows / 2;
-            let line1 = format!(
-                "Order {}/{} · Pattern {} · Zeile {}/{}",
-                m.order(),
-                (m.num_orders() - 1).max(0),
-                pat,
-                row,
-                (nrows - 1).max(0)
-            );
+            let line1 = tf!("Order {}/{} · Pattern {} · Zeile {}/{}", m.order(), (m.num_orders() - 1).max(0), pat, row, (nrows - 1).max(0));
             let mut line2 = format!("Speed {} · Tempo {:.0}", m.speed(), m.tempo());
             if vis_ch < nch {
-                line2 += &format!(" · Kanäle 1–{vis_ch} von {nch}");
+                line2 += &tf!(" · Kanäle 1–{} von {}", vis_ch, nch);
             }
             let header = [line1, line2];
             let rows = (0..vis_rows)
@@ -2416,7 +2477,7 @@ fn paint_pattern(dc: &AutoBufferedPaintDC, shared: &Shared, font: Option<&Font>)
 
     let Some(s) = snap else {
         dc.set_text_foreground(mix(fg, bg, 0.55));
-        dc.draw_text("Kein Modul geladen", pad, pad);
+        dc.draw_text(t("Kein Modul geladen"), pad, pad);
         return;
     };
     dc.set_text_foreground(mix(fg, bg, 0.7));

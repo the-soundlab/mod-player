@@ -12,7 +12,7 @@
 //!   Uninstall --silent [--remove-settings] [--log F]
 //! Ohne --silent sind --lang, --mode und --dir nur Vorschläge für den Assistenten. Ohne
 //! --desktop/--start-menu/--assoc gilt bei einer vorhandenen Installation deren Auswahl.
-//! Die Sprache gilt für das Setup; der MOD Player selbst ist deutschsprachig.
+//! Die Sprache gilt für das Setup; der MOD Player selbst richtet sich nach Windows (Menü Ansicht).
 //! Intern (mit Administratorrechten gestartet): --extract …, --remove-files …
 
 #![windows_subsystem = "windows"]

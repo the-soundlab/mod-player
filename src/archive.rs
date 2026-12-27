@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read};
+use crate::i18n::t;
 use std::path::{Path, PathBuf};
 
 fn is_zip(p: &Path) -> bool {
@@ -31,7 +32,7 @@ pub fn read(p: &Path) -> io::Result<Vec<u8>> {
         Some(i) => i,
         None => (0..ar.len())
             .find(|&i| ar.name_for_index(i).and_then(|n| n.ok()).is_some_and(|n| n.replace('\\', "/").trim_start_matches('/') == name))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Datei nicht im Archiv"))?,
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, t("Datei nicht im Archiv")))?,
     };
     let mut f = ar.by_index(index).map_err(io::Error::other)?;
     let mut out = Vec::with_capacity(f.size().min(256 << 20) as usize);

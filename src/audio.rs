@@ -2,6 +2,7 @@
 //! COM-Initialisierung von cpal nicht mit Drag & Drop im UI-Thread kollidiert.
 
 use crate::dsp::{Dsp, DspParams};
+use crate::i18n::t;
 use crate::openmpt::Module;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
@@ -72,8 +73,8 @@ pub fn spawn(shared: Shared, info: Arc<Mutex<AudioInfo>>) {
 }
 
 fn open(host: &cpal::Host, shared: Shared, failed: Arc<AtomicBool>) -> Result<(cpal::Stream, AudioInfo), String> {
-    let device = host.default_output_device().ok_or("Kein Audioausgabegerät gefunden")?;
-    let name = device.name().unwrap_or_else(|_| "Unbekanntes Gerät".into());
+    let device = host.default_output_device().ok_or(t("Kein Audioausgabegerät gefunden"))?;
+    let name = device.name().unwrap_or_else(|_| t("Unbekanntes Gerät").into());
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let fmt = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
@@ -82,7 +83,7 @@ fn open(host: &cpal::Host, shared: Shared, failed: Arc<AtomicBool>) -> Result<(c
         cpal::SampleFormat::I16 => build::<i16>(&device, &config, shared, failed),
         cpal::SampleFormat::I32 => build::<i32>(&device, &config, shared, failed),
         cpal::SampleFormat::U16 => build::<u16>(&device, &config, shared, failed),
-        other => return Err(format!("Nicht unterstütztes Sampleformat: {other:?}")),
+        other => return Err(tf!("Nicht unterstütztes Sampleformat: {}", format!("{other:?}"))),
     }?;
     stream.play().map_err(|e| e.to_string())?;
     Ok((

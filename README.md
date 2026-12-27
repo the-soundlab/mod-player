@@ -5,6 +5,7 @@ English: [README.en.md](README.en.md)
 Barrierefreier Windows-Player für Tracker-Musik (MOD, S3M, XM, IT, MPTM, MO3 und rund 60 weitere Formate).
 Wiedergabe mit **libopenmpt 0.8.10**, derselben Engine wie OpenMPT und die meisten Browser-Player.
 Ausgabe über WASAPI in der Abtastrate des Geräts (kein zusätzliches Resampling durch Windows).
+Oberfläche auf Deutsch und Englisch: Sie richtet sich nach Windows und lässt sich im Menü Ansicht umstellen.
 
 ## Barrierefreiheit
 Die Oberfläche besteht seit Version 2.0 aus nativen Windows-Steuerelementen (wxWidgets über wxDragon).

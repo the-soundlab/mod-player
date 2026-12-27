@@ -138,7 +138,7 @@ impl Module {
         };
         let text = unsafe { take_string(msg) };
         if ptr.is_null() {
-            Err(if text.is_empty() { format!("Fehlercode {err}") } else { text })
+            Err(if text.is_empty() { tf!("Fehlercode {}", err) } else { text })
         } else {
             Ok(Module { ptr })
         }

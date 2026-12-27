@@ -58,8 +58,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("setup-lang-group", "Sprache (Language)", "Language"),
     (
         "setup-lang",
-        "&Sprache des Installers (der MOD Player selbst ist deutschsprachig):",
-        "&Language of the setup (MOD Player itself is in German):",
+        "&Sprache des Installers (der MOD Player richtet sich nach Windows, umstellbar im Menü Ansicht):",
+        "&Language of the setup (MOD Player follows Windows; change it in the View menu):",
     ),
     ("setup-license-group", "Lizenz", "License"),
     (

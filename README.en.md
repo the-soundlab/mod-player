@@ -6,7 +6,8 @@ Accessible Windows player for tracker music (MOD, S3M, XM, IT, MPTM, MO3 and abo
 Developed by the-soundlab. Playback uses **libopenmpt 0.8.10**, the same engine as OpenMPT. Audio goes out through
 WASAPI at the sample rate of the device, so Windows does not resample it again.
 
-The user interface of the player is in German. The setup is available in German and English.
+The user interface is available in German and English. It follows the Windows display language; the View menu has a
+switch for it.
 
 ## Accessibility
 

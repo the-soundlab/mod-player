@@ -36,6 +36,8 @@ pub struct Settings {
     pub repeat: RepeatMode,
     pub shuffle: bool,
     pub last_dir: Option<PathBuf>,
+    /// Oberflächensprache: "" wie Windows, "de" oder "en"
+    pub language: String,
     /// Pattern- und Pegelanzeige sichtbar
     pub show_pattern: bool,
 
@@ -90,6 +92,7 @@ impl Default for Settings {
             repeat: RepeatMode::Off,
             shuffle: false,
             last_dir: None,
+            language: String::new(),
             show_pattern: true,
             bass_db: 0,
             mid_db: 0,
