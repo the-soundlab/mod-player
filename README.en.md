@@ -66,6 +66,8 @@ switch for it.
 - **Read pattern**: every row in words with note, instrument, volume and effect, for all channels or one.
 - **Windows media controls**: media keys, remote controls and headphone buttons control the player even while another
   window is active (can be switched off).
+- New versions: on request, the Help menu asks GitHub for the latest version, once or at every start (off by
+  default). Nothing is downloaded; the download page only opens if you agree.
 - Channel levels, live pattern view, song message or sample names.
 - Single instance: opening another file plays it in the window that is already open.
 

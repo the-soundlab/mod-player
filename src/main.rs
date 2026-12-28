@@ -18,6 +18,7 @@ mod playlist;
 mod playtree;
 mod settings;
 mod ui;
+mod update;
 
 use std::path::{Path, PathBuf};
 

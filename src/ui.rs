@@ -102,6 +102,9 @@ const ID_SORT_DESC: i32 = 6057;
 const ID_SORT_ALL: i32 = 6058;
 
 const ID_HELP_KEYS: i32 = 6300;
+const ID_UPDATE: i32 = 6301;
+const ID_UPDATE_AUTO: i32 = 6302;
+const ID_UPDATE_RESULT: i32 = 6303;
 
 /// MSAA: EVENT_OBJECT_VALUECHANGE
 const EVENT_OBJECT_VALUECHANGE: u32 = 0x800E;
@@ -171,6 +174,7 @@ Ctrl+D: make the track a favourite or take it back, Ctrl+Shift+D: show and play 
 Ctrl+Shift+P: play next. The track goes to the end of the queue; press again to take it out. After the queue the list continues where it was.
 F5: refresh the list. Tracks whose file is currently missing (for example on a USB stick) are hidden and stay saved; F5 shows them again as soon as they are back.
 Context menu key or Shift+F10: more actions
+Help menu: check GitHub for a new version, optionally at every start
 
 Jumping
 Ctrl+L: track list
@@ -229,6 +233,7 @@ Strg+D: Titel zum Favoriten machen oder zurücknehmen, Strg+Umschalt+D: nur Favo
 Strg+Umschalt+P: Als Nächstes spielen. Der Titel kommt ans Ende der Warteschlange; noch einmal nimmt ihn heraus. Danach geht es in der Liste dort weiter, wo sie war.
 F5: Liste aktualisieren. Titel, deren Datei gerade fehlt (zum Beispiel auf einem USB-Stick), sind ausgeblendet und bleiben gespeichert; F5 zeigt sie wieder, sobald sie da sind.
 Kontextmenütaste oder Umschalt+F10: weitere Aktionen
+Menü Hilfe: auf GitHub nach einer neuen Version suchen, auf Wunsch auch bei jedem Start
 
 Springen
 Strg+L: Titelliste
@@ -262,6 +267,7 @@ Die Statusleiste nennt Titel und Position (in NVDA mit NVDA+Ende vorlesen).";
 mod exporter;
 mod extras;
 mod pattern;
+mod updates;
 
 type AppRc = Rc<RefCell<App>>;
 
@@ -303,6 +309,7 @@ struct Menus {
     subsongs_all: MenuItem,
     only_favorites: MenuItem,
     media_keys: MenuItem,
+    update_check: MenuItem,
 }
 
 struct App {
@@ -345,6 +352,7 @@ struct App {
     media_time: Option<(Instant, f64)>,
     /// Letzte Medientaste: Befehl, ob sie im eigenen Fenster ankam, Zeit
     media_echo: media::Echo,
+    update: Option<crate::update::Check>,
 }
 
 fn with<R>(rc: &AppRc, f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -571,6 +579,10 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
 
     let help = Menu::builder().build();
     item(&help, ID_HELP_KEYS, t("&Tastenkürzel\tF1"), "");
+    help.append_separator();
+    item(&help, ID_UPDATE, t("Nach neuer &Version suchen …"), t("Fragt GitHub nach der neuesten Version; heruntergeladen wird nichts"));
+    let update_check = checkable(&help, ID_UPDATE_AUTO, t("Beim &Start nach neuer Version suchen"), "", ItemKind::Check);
+    help.append_separator();
     item(&help, ID_ABOUT, t("Ü&ber MOD Player"), "");
 
     let bar = MenuBar::builder()
@@ -582,7 +594,7 @@ fn build_menus(frame: &Frame, language: &str) -> Menus {
         .build();
     frame.set_menu_bar(bar);
 
-    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed, resume, subsongs_all, only_favorites, media_keys }
+    Menus { repeat, shuffle, mute, interp, stereo, interp_mod, stereo_mod, amiga, pattern, full_paths, profile, normalize, crossfeed, resume, subsongs_all, only_favorites, media_keys, update_check }
 }
 
 pub fn run(args: Vec<PathBuf>) {
@@ -772,6 +784,7 @@ fn build(args: Vec<PathBuf>) {
         media_title: Default::default(),
         media_time: None,
         media_echo: media::Echo::default(),
+        update: None,
     };
     let rc: AppRc = Rc::new(RefCell::new(app));
 
@@ -983,7 +996,12 @@ fn build(args: Vec<PathBuf>) {
         });
     }
     timer.start(40, false);
-    with(&rc, |a| a.timer = Some(timer));
+    with(&rc, |a| {
+        a.timer = Some(timer);
+        if a.p.settings.update_check {
+            a.update_start(false);
+        }
+    });
 
     frame.centre();
     frame.show(true);
@@ -1182,6 +1200,7 @@ fn dispatch(rc: &AppRc, frame: Frame, id: i32) {
         ID_EXPORT_REPORT => exporter::show_report(rc, frame),
         ID_READ_PATTERN => pattern::pattern_dialog(rc, frame),
         ID_ABOUT => message_box(frame, &about_text(), t("Über MOD Player")),
+        ID_UPDATE_RESULT => updates::show_result(rc, frame),
         ID_EXIT => frame.close(false),
         _ => {
             with(rc, |a| a.command(id));
@@ -2019,6 +2038,8 @@ impl App {
                 self.m.resume.check(on);
                 self.announce(if on { t("Weitermachen beim Start an") } else { t("Weitermachen beim Start aus") });
             }
+            ID_UPDATE => self.update_start(true),
+            ID_UPDATE_AUTO => self.update_toggle(),
             ID_MEDIA_KEYS => {
                 let on = !self.p.settings.media_keys;
                 self.p.settings.media_keys = on;
@@ -2184,6 +2205,7 @@ impl App {
         self.m.subsongs_all.check(s.subsongs_all);
         self.m.only_favorites.check(s.only_favorites);
         self.m.media_keys.check(s.media_keys);
+        self.m.update_check.check(s.update_check);
     }
 
     // ---------- Medientasten ----------
@@ -2581,6 +2603,7 @@ impl App {
             self.apply_check(c);
         }
         self.p.poll_loudness();
+        self.update_tick();
         if let Some(t) = self.sound_info {
             let text = self.p.loudness_info();
             if text != self.sound_info_text {

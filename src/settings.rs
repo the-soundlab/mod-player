@@ -38,6 +38,8 @@ pub struct Settings {
     pub audio_device: String,
     /// Medientasten und Kopfhörertasten auch im Hintergrund
     pub media_keys: bool,
+    /// Beim Start auf GitHub nach einer neuen Version suchen
+    pub update_check: bool,
     /// Zuletzt gewählte Werte des Exportdialogs
     pub export: crate::export::ExportSettings,
     pub volume: f32,
@@ -108,6 +110,7 @@ impl Default for Settings {
             subsongs_all: false,
             audio_device: String::new(),
             media_keys: true,
+            update_check: false,
             export: Default::default(),
             volume: 0.8,
             interpolation: 0,

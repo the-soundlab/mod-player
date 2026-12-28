@@ -77,6 +77,8 @@ rendert mit Klangkette in eine WAV-Datei (32 Bit, 48 kHz).
 - Pattern lesen: jede Zeile in Worten mit Note, Instrument, Lautstärke und Effekt, für alle Kanäle oder einen
 - Mediensteuerung von Windows: Medientasten, Fernbedienungen und Kopfhörertasten steuern den Player auch dann, wenn
   ein anderes Fenster aktiv ist (abschaltbar)
+- Neue Versionen: Das Menü Hilfe fragt auf Wunsch GitHub nach der neuesten Version, einmalig oder bei jedem Start
+  (anfangs aus). Heruntergeladen wird nichts, es öffnet sich nur auf Nachfrage die Download-Seite.
 - Titelliste mit Suche, Drag & Drop von Dateien und Ordnern; Songtitel und Dauer werden im Hintergrund gelesen
 - Die Titelliste ist ein Baum (`src/playtree.rs`, dieselbe Datei wie in MIDI Studio): Ordner und ZIP-Archive
   sind Knoten mit der Zahl ihrer Titel („Klassik, 12 Titel“), darunter die Titel mit Songtitel, Dauer, Format
