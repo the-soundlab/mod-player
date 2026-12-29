@@ -17,7 +17,9 @@
 //!   etwa „Midis (Musik)“ und „Midis (Desktop)“.
 //!
 //! `TreeView` zeigt das in einem nativen Baum (SysTreeView32). Ebene, auf- und zugeklappt und
-//! „x von y“ sagt NVDA dort von selbst an.
+//! „x von y“ sagt NVDA dort von selbst an. Bei sehr langen Listen kommt der Inhalt eines
+//! Ordners erst beim Aufklappen in den Baum (`expanding`), sonst steht das Fenster bei jedem
+//! Neuaufbau mehrere Sekunden still.
 //!
 //! `sort` sortiert einen Ordner (mit allen Unterordnern) oder die ganze Liste: Es liefert die
 //! Titel in neuer Reihenfolge, und weil der Baum der Reihenfolge des ersten Auftretens folgt,
@@ -491,11 +493,22 @@ impl Sel {
     }
 }
 
+/// Ab so vielen Titeln füllen sich Ordner erst beim Aufklappen. So viele Knoten klappt eine
+/// Suche dann höchstens von selbst auf.
+const LAZY_FROM: usize = 5000;
+
 /// Der Baum im Fenster. Die Knoten tragen die Einträge der Liste des Programms.
 pub struct TreeView {
     pub tree: TreeCtrl,
     nodes: Vec<Node>,
-    items: Vec<TreeItemId>,
+    /// Beschriftung jedes Knotens, auch der noch nicht angelegten
+    labels: Vec<String>,
+    root: Option<TreeItemId>,
+    /// Elemente im Baum; `None`: noch nicht angelegt, weil der Ordner darüber zu ist
+    items: Vec<Option<TreeItemId>>,
+    lazy: bool,
+    /// Zahl der angelegten Elemente
+    made: usize,
     of_entry: HashMap<usize, usize>,
     /// Aufgeklappte Ordner (Schlüssel), damit sie es nach einem Neuaufbau wieder sind
     open: HashSet<String>,
@@ -510,7 +523,11 @@ impl TreeView {
         TreeView {
             tree,
             nodes: Vec::new(),
+            labels: Vec::new(),
+            root: None,
             items: Vec::new(),
+            lazy: false,
+            made: 0,
             of_entry: HashMap::new(),
             open: HashSet::new(),
             all_open: false,
@@ -524,7 +541,7 @@ impl TreeView {
             return;
         }
         for (n, it) in self.nodes.iter().zip(&self.items) {
-            if let Kind::Folder { key, .. } = &n.kind {
+            if let (Kind::Folder { key, .. }, Some(it)) = (&n.kind, it) {
                 if self.tree.is_expanded(it) {
                     self.open.insert(dir_key(key));
                 } else {
@@ -552,45 +569,18 @@ impl TreeView {
         self.all_open = all_open;
         let paths: Vec<&Path> = entries.iter().map(|e| e.1).collect();
         let mut nodes = layout(&paths, roots);
-        let t = self.tree;
-        t.freeze();
-        self.items.clear();
-        t.delete_all_items();
-        let Some(root) = t.add_root("", None, None) else {
-            t.thaw();
-            return;
-        };
-        let mut items: Vec<TreeItemId> = Vec::with_capacity(nodes.len());
-        for (i, n) in nodes.iter().enumerate() {
-            let text = match &n.kind {
+        self.labels = nodes
+            .iter()
+            .map(|n| match &n.kind {
                 Kind::File(k) => entries[*k].2.clone(),
                 Kind::Folder { files, key } if self.full_paths => folder_label(&key.to_string_lossy(), *files),
                 Kind::Folder { files, .. } => folder_label(&n.name, *files),
-            };
-            let parent = n.parent.map_or(&root, |p| &items[p]);
-            match t.append_item_with_data(parent, &text, i, None, None) {
-                Some(it) => items.push(it),
-                None => {
-                    // Sollte nicht vorkommen; ohne Knoten stimmen die Nummern nicht mehr
-                    t.delete_all_items();
-                    t.thaw();
-                    self.nodes.clear();
-                    self.of_entry.clear();
-                    return;
-                }
-            }
-        }
+            })
+            .collect();
         // Ab hier tragen die Titel die Nummern der Einträge
         for n in &mut nodes {
             if let Kind::File(k) = &mut n.kind {
                 *k = entries[*k].0;
-            }
-        }
-        for (n, it) in nodes.iter().zip(&items) {
-            if let Kind::Folder { key, .. } = &n.kind {
-                if all_open || self.open.contains(&dir_key(key)) {
-                    t.expand(it);
-                }
             }
         }
         self.of_entry = nodes
@@ -601,12 +591,68 @@ impl TreeView {
                 Kind::Folder { .. } => None,
             })
             .collect();
+        let t = self.tree;
+        t.freeze();
+        self.items.clear();
+        self.root = None;
+        t.delete_all_items();
+        self.root = t.add_root("", None, None);
+        self.items.resize_with(nodes.len(), || None);
+        self.lazy = nodes.len() > LAZY_FROM;
+        self.made = 0;
         self.nodes = nodes;
-        self.items = items;
+        self.fill(None);
         t.thaw();
         let target = keep.and_then(|k| self.find(k)).or(if self.nodes.is_empty() { None } else { Some(0) });
         if let Some(n) = target {
             self.select_node(n);
+        }
+    }
+
+    /// Legt an, was direkt unter Knoten `n` steht (`None`: die oberste Ebene), und klappt auf,
+    /// was vorher offen war
+    fn fill(&mut self, n: Option<usize>) {
+        let (first, depth) = n.map_or((0, 0), |n| (n + 1, self.nodes[n].depth + 1));
+        let mut folders = Vec::new();
+        let mut c = first;
+        while c < self.nodes.len() && self.nodes[c].depth >= depth {
+            if self.nodes[c].depth == depth {
+                if self.items[c].is_some() {
+                    // Schon früher gefüllt
+                    return;
+                }
+                let Some(parent) = n.map_or(self.root.as_ref(), |n| self.items[n].as_ref()) else { return };
+                let Some(it) = self.tree.append_item_with_data(parent, &self.labels[c], c, None, None) else { return };
+                if matches!(self.nodes[c].kind, Kind::Folder { .. }) {
+                    if self.lazy {
+                        self.tree.set_item_has_children(&it, true);
+                    }
+                    folders.push(c);
+                }
+                self.items[c] = Some(it);
+                self.made += 1;
+            }
+            c += 1;
+        }
+        for f in folders {
+            let open = match &self.nodes[f].kind {
+                _ if self.all_open => !self.lazy || self.made < LAZY_FROM,
+                Kind::Folder { key, .. } => self.open.contains(&dir_key(key)),
+                Kind::File(_) => false,
+            };
+            if open || !self.lazy {
+                self.fill(Some(f));
+            }
+            if let (true, Some(it)) = (open, &self.items[f]) {
+                self.tree.expand(it);
+            }
+        }
+    }
+
+    /// Der Benutzer klappt einen Ordner auf (aus dem Ereignis `on_item_expanding` aufrufen)
+    pub fn expanding(&mut self, it: &TreeItemId) {
+        if let Some(n) = self.node_of(it).filter(|_| self.lazy) {
+            self.fill(Some(n));
         }
     }
 
@@ -679,8 +725,16 @@ impl TreeView {
         self.of_entry.contains_key(&entry)
     }
 
-    pub fn select_node(&self, n: usize) {
-        if let Some(it) = self.items.get(n) {
+    pub fn select_node(&mut self, n: usize) {
+        if n >= self.nodes.len() {
+            return;
+        }
+        // Noch nicht angelegte Ordner darüber von oben nach unten füllen
+        let mut above: Vec<usize> = std::iter::successors(self.nodes[n].parent, |&p| self.nodes[p].parent).collect();
+        while let Some(p) = above.pop() {
+            self.fill(Some(p));
+        }
+        if let Some(it) = &self.items[n] {
             // klappt die Ordner darüber auf
             self.tree.ensure_visible(it);
             self.tree.select_item(it);
@@ -688,9 +742,9 @@ impl TreeView {
     }
 
     /// Wählt den Titel aus (und klappt seine Ordner auf); `false`, wenn er nicht im Baum steht
-    pub fn select_entry(&self, entry: usize) -> bool {
-        match self.of_entry.get(&entry) {
-            Some(&n) => {
+    pub fn select_entry(&mut self, entry: usize) -> bool {
+        match self.of_entry.get(&entry).copied() {
+            Some(n) => {
                 self.select_node(n);
                 true
             }
@@ -699,9 +753,11 @@ impl TreeView {
     }
 
     /// Beschriftung eines Titels ändern, nur wenn sie anders ist (sonst sagt NVDA sie neu an)
-    pub fn set_label(&self, entry: usize, text: &str) {
-        if let Some(it) = self.of_entry.get(&entry).and_then(|&n| self.items.get(n)) {
-            if self.tree.get_item_text(it).as_deref() != Some(text) {
+    pub fn set_label(&mut self, entry: usize, text: &str) {
+        let Some(&n) = self.of_entry.get(&entry) else { return };
+        if self.labels[n] != text {
+            self.labels[n] = text.to_string();
+            if let Some(it) = &self.items[n] {
                 self.tree.set_item_text(it, text);
             }
         }

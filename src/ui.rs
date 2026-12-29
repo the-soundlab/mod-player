@@ -342,6 +342,10 @@ struct App {
     timer: Option<Timer<Frame>>,
     /// Beim Start bereitgestellter Titel, noch nicht angesagt
     resumed: Option<(usize, Instant)>,
+    /// Laufende Suchen in Ordnern; `true`: das Gefundene danach gleich spielen
+    searches: std::collections::VecDeque<(crate::scan::Search, bool)>,
+    /// Wann zuletzt angesagt wurde, wie weit die Suche ist
+    search_said: Instant,
     /// Laufender Export und danach sein Fehlerbericht
     export: Option<exporter::ExportRun>,
     export_report: Option<String>,
@@ -777,6 +781,8 @@ fn build(args: Vec<PathBuf>) {
         sound_info_text: String::new(),
         timer: None,
         resumed: None,
+        searches: Default::default(),
+        search_said: Instant::now(),
         export: None,
         export_report: None,
         media: None,
@@ -864,9 +870,18 @@ fn build(args: Vec<PathBuf>) {
         });
     }
     {
+        // Bei sehr langen Listen kommt der Inhalt eines Ordners erst jetzt in den Baum
         let h = rc.clone();
+        tree.on_item_expanding(move |e| {
+            if let Some(it) = e.get_item() {
+                with(&h, |a| a.ptree.expanding(&it));
+            }
+        });
+    }
+    {
         // Eingabetaste oder Doppelklick: den Titel abspielen, bei einem Ordner seinen ersten.
         // Verbraucht, damit ein Doppelklick den Ordner nicht nebenbei auf- oder zuklappt.
+        let h = rc.clone();
         tree.on_item_activated(move |e| {
             let item = e.get_item();
             with(&h, |a| {
@@ -911,6 +926,12 @@ fn build(args: Vec<PathBuf>) {
         // Medientasten der Tastatur, wenn das Fenster aktiv ist; sonst siehe `media_tick`
         let h = rc.clone();
         frame.on_char_hook(move |e| {
+            // Escape bricht die Suche in einem Ordner ab
+            let escape = matches!(&e, WindowEventData::Keyboard(k) if k.get_key_code() == Some(WXK_ESCAPE));
+            if escape && with(&h, |a| a.stop_search()) == Some(true) {
+                e.skip(false);
+                return;
+            }
             let id = match &e {
                 WindowEventData::Keyboard(k) => match k.get_raw_key_code() {
                     Some(0xB3) => Some(ID_PLAY_PAUSE),
@@ -944,6 +965,7 @@ fn build(args: Vec<PathBuf>) {
                     t.stop();
                 }
                 a.p.save();
+                a.p.save_titles();
             }
             ipc::cleanup();
             e.skip(true);
@@ -977,8 +999,7 @@ fn build(args: Vec<PathBuf>) {
         a.set_volume_pct(vol_pct, false);
         a.apply_pattern_visibility();
         if !args.is_empty() {
-            let r = a.p.add_paths(&args);
-            a.after_add(r, true);
+            a.add(&args, true);
         } else if let Some(i) = a.p.resume() {
             a.refresh_changed_rows();
             a.show_now_playing();
@@ -1017,9 +1038,7 @@ fn add_drop_target<W: WxWidget>(window: &W, rc: &AppRc) {
                 files.into_iter().map(PathBuf::from).partition(|p| playlist::is_playlist(p));
             with(&h, |a| {
                 if !paths.is_empty() {
-                    let idle = !a.p.is_loaded();
-                    let r = a.p.add_paths(&paths);
-                    a.after_add(r, idle);
+                    a.add(&paths, false);
                 }
                 if let Some(f) = lists.into_iter().next() {
                     // Die Rückfrage erst nach dem Ziehen zeigen, sonst wartet der Explorer darauf
@@ -1567,9 +1586,7 @@ fn add_files(rc: &AppRc, frame: Frame) {
         if let Some(parent) = paths.first().and_then(|p| p.parent()) {
             a.p.settings.last_dir = Some(parent.to_path_buf());
         }
-        let idle = !a.p.is_loaded();
-        let r = a.p.add_paths(&paths);
-        a.after_add(r, idle);
+        a.add(&paths, false);
     });
 }
 
@@ -1603,9 +1620,7 @@ fn add_folder(rc: &AppRc, frame: Frame) {
     let Some(path) = dlg.get_path().map(PathBuf::from) else { return };
     with(rc, |a| {
         a.p.settings.last_dir = Some(path.clone());
-        let idle = !a.p.is_loaded();
-        let r = a.p.add_paths(&[path]);
-        a.after_add(r, idle);
+        a.add(&[path], false);
     });
 }
 
@@ -1623,6 +1638,7 @@ fn clear_list(rc: &AppRc, frame: Frame) {
         return;
     }
     with(rc, |a| {
+        a.searches.clear();
         a.p.clear();
         a.rebuild_list(None);
         a.show_now_playing();
@@ -1703,8 +1719,11 @@ impl App {
 
     /// Steht der Titel in der Liste (vorhanden und von der Suche nicht ausgeblendet)?
     fn is_visible(&self, e: &Entry) -> bool {
-        let needle = self.filter.trim().to_lowercase();
-        !e.missing && (!self.p.settings.only_favorites || e.favorite) && (needle.is_empty() || e.name.to_lowercase().contains(&needle) || e.title.to_lowercase().contains(&needle))
+        self.matches(e, &self.filter.trim().to_lowercase())
+    }
+
+    fn matches(&self, e: &Entry, needle: &str) -> bool {
+        !e.missing && (!self.p.settings.only_favorites || e.favorite) && (needle.is_empty() || e.name.to_lowercase().contains(needle) || e.title.to_lowercase().contains(needle))
     }
 
     /// Fehlende Titel aus- und wieder vorhandene einblenden
@@ -1762,14 +1781,16 @@ impl App {
 
     /// Beschriftung des Titels `i` auffrischen; nur wenn sie sich ändert, damit Bildschirmleser
     /// keine unnötigen Meldungen bekommen
-    fn fill_row(&self, i: usize) {
-        self.ptree.set_label(i, &self.entry_label(i));
+    fn fill_row(&mut self, i: usize) {
+        let text = self.entry_label(i);
+        self.ptree.set_label(i, &text);
     }
 
     /// Baum neu aufbauen (nach Suche, Hinzufügen, Entfernen); `keep` bleibt ausgewählt, wenn
     /// sichtbar. Während einer Suche ist alles aufgeklappt, danach wieder wie vorher.
     fn rebuild_list(&mut self, keep: Option<Sel>) {
-        self.view = (0..self.p.entries.len()).filter(|&i| self.is_visible(&self.p.entries[i])).collect();
+        let needle = self.filter.trim().to_lowercase();
+        self.view = (0..self.p.entries.len()).filter(|&i| self.matches(&self.p.entries[i], &needle)).collect();
         let labels: Vec<String> = self.view.iter().map(|&i| self.entry_label(i)).collect();
         let entries = &self.p.entries;
         let items: Vec<(usize, &Path, String)> =
@@ -1799,7 +1820,7 @@ impl App {
     }
 
     /// Wählt den Titel im Baum aus, falls ihn die Suche nicht ausblendet
-    fn select_entry(&self, i: usize) -> bool {
+    fn select_entry(&mut self, i: usize) -> bool {
         self.ptree.select_entry(i)
     }
 
@@ -1810,8 +1831,57 @@ impl App {
             let text = tf!("Ausgeblendet, weil nicht gefunden: {}. F5 prüft erneut.", self.p.hidden_count());
             self.message(&text, false);
         }
-        for i in self.p.take_changed() {
+        // Nach dem Einlesen großer Ordner können es sehr viele sein: das Fenster bleibt bedienbar
+        let list = self.p.take_changed();
+        let start = Instant::now();
+        for (k, &i) in list.iter().enumerate() {
+            if k >= 50 && start.elapsed() > Duration::from_millis(12) {
+                self.p.keep_changed(&list[k..]);
+                break;
+            }
             self.fill_row(i);
+        }
+    }
+
+    /// Dateien und Ordner hinzufügen. Gesucht wird im Hintergrund; kleine Ordner sind so schnell
+    /// fertig, dass es hier gleich weitergeht, bei großen übernimmt der Zeitgeber.
+    /// `play`: das Gefundene spielen, auch wenn schon etwas läuft.
+    fn add(&mut self, paths: &[PathBuf], play: bool) {
+        let search = self.p.search(paths);
+        if self.searches.is_empty() {
+            if let Ok(f) = search.rx.recv_timeout(Duration::from_millis(200)) {
+                let r = self.p.add_found(f);
+                self.after_add(r, play);
+                return;
+            }
+        }
+        self.searches.push_back((search, play));
+        self.search_said = Instant::now();
+        self.message(t("Ordner wird durchsucht … Escape bricht ab."), true);
+    }
+
+    /// Laufende Suchen abbrechen; `false`, wenn keine läuft
+    fn stop_search(&mut self) -> bool {
+        if self.searches.is_empty() {
+            return false;
+        }
+        self.searches.clear();
+        self.message(t("Suche im Ordner abgebrochen."), true);
+        true
+    }
+
+    fn search_tick(&mut self) {
+        let Some((s, play)) = self.searches.front() else { return };
+        if let Ok(f) = s.rx.try_recv() {
+            // Nach langer Suche nicht unterbrechen, was inzwischen läuft
+            let play = *play && !(s.is_long() && self.p.is_playing());
+            self.searches.pop_front();
+            let r = self.p.add_found(f);
+            self.after_add(r, play);
+        } else if self.search_said.elapsed() > Duration::from_secs(10) {
+            let text = tf!("Ordner wird durchsucht, bisher {} Module.", s.count());
+            self.search_said = Instant::now();
+            self.message(&text, true);
         }
     }
 
@@ -2283,7 +2353,7 @@ impl App {
         self.w.panel.layout();
     }
 
-    fn focus_list(&self) {
+    fn focus_list(&mut self) {
         self.w.tree.set_focus();
         if self.ptree.selected().is_none() && !self.ptree.is_empty() {
             match self.p.current.filter(|&c| self.ptree.has_entry(c)) {
@@ -2519,12 +2589,17 @@ impl App {
                 _ => t("Gestoppt").to_string(),
             },
         };
-        let total = self.p.visible_count();
+        let (total, secs) = self.p.totals();
         let mut count = if self.view.len() == total {
-            tf!("{} Titel · {}", total, fmt_time(self.p.total_duration()))
+            tf!("{} Titel · {}", total, fmt_time(secs))
         } else {
             tf!("{} von {} Titeln", self.view.len(), total)
         };
+        // Nur bei vielen: kleine Ordner sind gleich gelesen
+        let waiting = self.p.scanner.waiting();
+        if waiting > 200 {
+            count += &tf!(" · noch {} Dateien zu lesen", waiting);
+        }
         count += &tf!(" · Lautstärke {} %{}", (self.p.settings.volume * 100.0).round(), if self.p.is_muted() { t(" (stumm)") } else { "" });
         let audio = {
             let info = self.p.audio_info.lock().unwrap_or_else(|e| e.into_inner());
@@ -2594,10 +2669,10 @@ impl App {
             }
             f.raise();
             if !paths.is_empty() {
-                let r = self.p.add_paths(&paths);
-                self.after_add(r, true);
+                self.add(&paths, true);
             }
         }
+        self.search_tick();
 
         if let Some(c) = self.p.poll_scan() {
             self.apply_check(c);

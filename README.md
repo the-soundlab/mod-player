@@ -80,6 +80,10 @@ rendert mit Klangkette in eine WAV-Datei (32 Bit, 48 kHz).
 - Neue Versionen: Das Menü Hilfe fragt auf Wunsch GitHub nach der neuesten Version, einmalig oder bei jedem Start
   (anfangs aus). Heruntergeladen wird nichts, es öffnet sich nur auf Nachfrage die Download-Seite.
 - Titelliste mit Suche, Drag & Drop von Dateien und Ordnern; Songtitel und Dauer werden im Hintergrund gelesen
+- Auch sehr große Sammlungen (über 100.000 Module): Ordner werden im Hintergrund durchsucht, die Statuszeile sagt
+  zwischendurch an, wie viele Module gefunden sind, und Escape bricht die Suche ab. Gelesene Songtitel und Dauern
+  merkt sich der Player in `titel.txt` neben den Einstellungen; neu gelesen wird nur, was neu ist oder sich
+  geändert hat. Beim ersten Mal kann das Lesen von einer Festplatte Stunden dauern, abspielen und suchen geht sofort
 - Die Titelliste ist ein Baum (`src/playtree.rs`, dieselbe Datei wie in MIDI Studio): Ordner und ZIP-Archive
   sind Knoten mit der Zahl ihrer Titel („Klassik, 12 Titel“), darunter die Titel mit Songtitel, Dauer, Format
   und Status. Bildschirmleser nennen Ebene, auf- oder zugeklappt und „x von y“. Jeder hinzugefügte Ordner und

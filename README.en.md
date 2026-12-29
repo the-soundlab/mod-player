@@ -52,6 +52,10 @@ switch for it.
 - **Track list** as a tree with folders and ZIP archives, search and sorting. Modules play straight from ZIP archives.
   Files and folders can be dropped onto the window. Tracks whose file is currently missing are hidden, not deleted.
   Import and export as M3U8.
+- **Very large collections** (more than 100,000 modules): folders are searched in the background, the status bar
+  announces how many modules were found so far, and Escape cancels the search. Titles and durations are remembered in
+  `titel.txt` next to the settings, so only new or changed files are read again. The first time, reading from a hard
+  disk can take hours; playing and searching work right away.
 - **Sound** (Ctrl+K), every change is audible at once: loudness normalization to −14 LUFS (ITU-R BS.1770) with a
   limiter, equalizer, stereo width, headphone crossfeed, reverb, gain, tempo, pitch, interpolation and Amiga sound
   (Paula emulation of the A500 and A1200). Amiga MODs have their own values for stereo width and interpolation. The

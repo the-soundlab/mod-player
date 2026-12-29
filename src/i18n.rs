@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
+mod t_scan;
 mod t_ui;
 mod t_update;
 
@@ -48,7 +49,7 @@ pub fn apply_setting(language: &str) {
 }
 
 /// Paare (deutsch, englisch), zusammengefasst aus den Dateien in `src/i18n/`
-const TABLES: &[&[(&str, &str)]] = &[t_ui::PAIRS, t_update::PAIRS];
+const TABLES: &[&[(&str, &str)]] = &[t_ui::PAIRS, t_scan::PAIRS, t_update::PAIRS];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {
     static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();

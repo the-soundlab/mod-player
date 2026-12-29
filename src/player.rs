@@ -7,10 +7,13 @@ use crate::ipc;
 use crate::loudness::{self, MeasureOpts, Reply, Request, TARGET_LUFS};
 use crate::playlist::{self, Checker};
 use crate::openmpt::{self, Module, RENDER_INTERPOLATIONFILTER_LENGTH, RENDER_STEREOSEPARATION_PERCENT};
+use crate::scan::{self, Scanner};
 use crate::settings::{RepeatMode, Settings};
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
+
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -103,17 +106,6 @@ pub struct Check {
     pub report: bool,
 }
 
-/// Auftrag an den Hintergrund-Scanner: erst prüfen, welche Dateien es gibt, dann bei denen mit
-/// `true` Songtitel und Dauer lesen
-struct ScanJob {
-    paths: Vec<(PathBuf, bool)>,
-    report: bool,
-}
-
-enum ScanResult {
-    Checked { found: Vec<PathBuf>, missing: Vec<PathBuf>, report: bool },
-    Info(PathBuf, Option<(String, f64)>),
-}
 
 /// Kanäle stumm oder solo (gilt für den geladenen Titel)
 #[derive(Default, Clone, Debug, PartialEq)]
@@ -160,9 +152,17 @@ pub struct Player {
     pub current: Option<usize>,
     pub now: Option<NowPlaying>,
     pub ext_list: Vec<String>,
-    exts: HashSet<String>,
-    scan_tx: Sender<ScanJob>,
-    scan_rx: Receiver<ScanResult>,
+    exts: Arc<HashSet<String>>,
+    /// Liest Songtitel und Dauer im Hintergrund
+    pub scanner: Scanner,
+    /// Songtitel und Dauer aus früheren Läufen
+    titles: Arc<Mutex<scan::Cache>>,
+    /// Nummer des Eintrags zum Schlüssel seines Pfads (`scan::key`); fehlt nach Änderungen der
+    /// Liste und entsteht bei Bedarf neu
+    index: Option<HashMap<u64, usize>>,
+    /// Zahl der sichtbaren Titel und Gesamtdauer für die Statusleiste, mit Zeitpunkt und Länge
+    /// der Liste
+    totals: Cell<Option<(Instant, usize, (usize, f64))>>,
     /// Beim Weiterschalten neu ausgeblendete Titel (für die Anzeige)
     hidden_now: usize,
     /// Einträge, deren Anzeige (Titel, Dauer, Fehler) sich geändert hat
@@ -197,30 +197,8 @@ impl Player {
         let mut ext_list = openmpt::supported_extensions();
         ext_list.sort();
         let exts: HashSet<String> = ext_list.iter().cloned().collect();
-
-        // Hintergrund-Scanner für Songtitel und Dauer
-        let (scan_tx, scan_in) = channel::<ScanJob>();
-        let (scan_out, scan_rx) = channel::<ScanResult>();
-        let _ = std::thread::Builder::new().name("scanner".into()).spawn(move || {
-            while let Ok(job) = scan_in.recv() {
-                let mut check = Checker::default();
-                let (found, missing): (Vec<_>, Vec<_>) = job.paths.into_iter().partition(|(p, _)| !check.missing(p));
-                let names = |v: &[(PathBuf, bool)]| v.iter().map(|x| x.0.clone()).collect();
-                let checked = ScanResult::Checked { found: names(&found), missing: names(&missing), report: job.report };
-                if scan_out.send(checked).is_err() {
-                    return;
-                }
-                for (path, _) in found.into_iter().filter(|x| x.1) {
-                    let info = crate::archive::read(&path)
-                        .ok()
-                        .and_then(|d| Module::load(&d, true).ok())
-                        .map(|m| (m.metadata("title").trim().to_string(), m.duration()));
-                    if scan_out.send(ScanResult::Info(path, info)).is_err() {
-                        return;
-                    }
-                }
-            }
-        });
+        // Was nicht lesbar war, kann mit einer neueren libopenmpt gehen
+        let titles = Arc::new(Mutex::new(scan::Cache::load(&openmpt::library_version(), false)));
 
         let mut p = Player {
             shared,
@@ -237,9 +215,11 @@ impl Player {
             current: None,
             now: None,
             ext_list,
-            exts,
-            scan_tx,
-            scan_rx,
+            exts: Arc::new(exts),
+            scanner: scan::spawn(titles.clone(), read_info),
+            titles,
+            index: None,
+            totals: Cell::new(None),
             hidden_now: 0,
             changed: Vec::new(),
             muted: false,
@@ -271,9 +251,29 @@ impl Player {
     }
 
     fn new_entry(&self, path: PathBuf) -> Entry {
-        let favorite = self.favorites.contains(&path);
-        Entry { favorite, ..Entry::new(path) }
+        let mut e = Entry { favorite: self.favorites.contains(&path), ..Entry::new(path) };
+        // Titel und Dauer vom letzten Mal; ob sie noch stimmen, prüft der Leser im Hintergrund
+        match scan::lock(&self.titles).get(&e.path) {
+            Some(Ok(m)) => (e.title, e.duration) = (m.title.clone(), Some(m.secs)),
+            Some(Err(_)) => e.error = true,
+            None => {}
+        }
+        e
     }
+
+    /// Nummer des Eintrags zu einem Pfad. Über den Schlüssel, damit es auch bei sehr langen
+    /// Listen sofort geht.
+    fn find(&mut self, p: &Path) -> Option<usize> {
+        let entries = &self.entries;
+        let index = self.index.get_or_insert_with(|| entries.iter().enumerate().map(|(i, e)| (scan::key(&e.path), i)).collect());
+        index.get(&scan::key(p)).copied().filter(|&i| entries.get(i).is_some_and(|e| e.path == p))
+    }
+
+    /// Gemerkte Songtitel sichern (beim Beenden)
+    pub fn save_titles(&self) {
+        scan::lock(&self.titles).save();
+    }
+
 
     /// Ausgabegerät wechseln (leer = Windows-Standard)
     pub fn set_device(&mut self, device: &str) {
@@ -407,13 +407,13 @@ impl Player {
 
     /// Alle Titel prüfen; `report`: danach ansagen, wie viele wieder da sind und fehlen
     pub fn scan_all(&self, report: bool) {
-        let paths = self.entries.iter().map(|e| (e.path.clone(), e.duration.is_none())).collect();
-        let _ = self.scan_tx.send(ScanJob { paths, report });
+        let paths = self.entries.iter().map(|e| (e.path.clone(), e.duration.is_some() || e.error)).collect();
+        let _ = self.scanner.tx.send(scan::Job { paths, all: true, report });
     }
 
     fn scan(&self, paths: Vec<(PathBuf, bool)>) {
         if !paths.is_empty() {
-            let _ = self.scan_tx.send(ScanJob { paths, report: false });
+            let _ = self.scanner.tx.send(scan::Job { paths, all: false, report: false });
         }
     }
 
@@ -428,6 +428,20 @@ impl Player {
 
     pub fn visible_count(&self) -> usize {
         self.entries.len() - self.hidden_count()
+    }
+
+    /// Zahl der sichtbaren Titel und Gesamtdauer für die Statusleiste. Die fragt 25-mal in der
+    /// Sekunde; bei langen Listen reicht einmal zählen.
+    pub fn totals(&self) -> (usize, f64) {
+        let n = self.entries.len();
+        match self.totals.get() {
+            Some((at, len, v)) if n > 2000 && len == n && at.elapsed() < Duration::from_secs(1) => v,
+            _ => {
+                let v = (self.visible_count(), self.total_duration());
+                self.totals.set(Some((Instant::now(), n, v)));
+                v
+            }
+        }
     }
 
     /// Wie viele Titel beim Weiterschalten neu ausgeblendet wurden (setzt den Zähler zurück)
@@ -447,54 +461,37 @@ impl Player {
     }
 
     pub fn is_supported(&self, p: &Path) -> bool {
-        p.extension()
-            .map(|e| self.exts.contains(&e.to_string_lossy().to_ascii_lowercase()))
-            .unwrap_or(false)
+        has_ext(p, &self.exts)
     }
 
-    fn collect(&self, p: &Path, out: &mut Vec<PathBuf>, depth: u32) {
-        if p.is_dir() {
-            if depth > 16 {
-                return;
-            }
-            let Ok(rd) = std::fs::read_dir(p) else { return };
-            let mut items: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-            items.sort_by_key(|a| a.to_string_lossy().to_lowercase());
-            for it in items {
-                self.collect(&it, out, depth + 1);
-            }
-        } else if crate::archive::is_archive(p) {
-            out.extend(crate::archive::members(p, |m| self.is_supported(m)));
-        } else if self.is_supported(p) {
-            out.push(p.to_path_buf());
-        }
+    /// Sucht im Hintergrund die Module in Dateien, Ordnern und ZIP-Archiven; das Ergebnis geht
+    /// an `add_found`
+    pub fn search(&self, paths: &[PathBuf]) -> scan::Search {
+        let exts = self.exts.clone();
+        scan::collect(paths, Arc::new(move |p| has_ext(p, &exts)))
     }
 
-    /// Fügt Dateien und Ordner (rekursiv) hinzu; vorhandene Titel werden nicht verdoppelt.
-    /// Jeder Ordner und jedes ZIP-Archiv wird ein eigener Knoten im Baum, einzelne Dateien
-    /// stehen oben.
-    pub fn add_paths(&mut self, paths: &[PathBuf]) -> AddResult {
-        // Volle Pfade, damit Titel und ihr Ordner zusammenpassen (auch bei Angaben wie „Musik\“)
-        let paths: Vec<PathBuf> = paths.iter().map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone())).collect();
-        let mut found = Vec::new();
-        for p in &paths {
-            self.collect(p, &mut found, 0);
+    /// Fügt gefundene Module hinzu; vorhandene Titel werden nicht verdoppelt. Jeder Ordner und
+    /// jedes ZIP-Archiv wird ein eigener Knoten im Baum, einzelne Dateien stehen oben.
+    pub fn add_found(&mut self, f: scan::Found) -> AddResult {
+        for p in &f.roots {
+            crate::playtree::add_root(&mut self.roots, p);
         }
-        if !found.is_empty() {
-            for p in paths.iter().filter(|p| p.is_dir() || crate::archive::is_archive(p)) {
-                crate::playtree::add_root(&mut self.roots, p);
-            }
-        }
-        let mut res = AddResult { first: None, added: 0, found: found.len(), map: Vec::new() };
+        let mut res = AddResult { first: None, added: 0, found: f.files.len(), map: Vec::new() };
         let mut new = Vec::new();
-        for p in found {
-            let idx = match self.entries.iter().position(|e| e.path == p) {
+        for p in f.files {
+            let idx = match self.find(&p) {
                 Some(existing) => existing,
                 None => {
-                    self.entries.push(self.new_entry(p.clone()));
-                    new.push((p, true));
+                    let e = self.new_entry(p);
+                    let i = self.entries.len();
+                    if let Some(index) = &mut self.index {
+                        index.insert(scan::key(&e.path), i);
+                    }
+                    new.push((e.path.clone(), e.duration.is_some() || e.error));
+                    self.entries.push(e);
                     res.added += 1;
-                    self.entries.len() - 1
+                    i
                 }
             };
             // Eben auf der Platte gefunden: ein ausgeblendeter Titel ist damit wieder da
@@ -572,6 +569,7 @@ impl Player {
             map[old] = new;
         }
         if order.iter().enumerate().any(|(k, &o)| k != o) {
+            self.index = None;
             let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.entries).into_iter().map(Some).collect();
             self.entries = order.iter().filter_map(|&o| old[o].take()).collect();
             let m = |i: usize| map.get(i).copied();
@@ -599,6 +597,7 @@ impl Player {
         let mut check = Checker::default();
         let mut res = ImportResult { total: files.len(), hidden: 0, first: None, map: Vec::new() };
         let mut new = Vec::new();
+        self.index = None;
         for f in files {
             let missing = check.missing(&f);
             let i = *known.entry(f.clone()).or_insert_with(|| {
@@ -611,9 +610,7 @@ impl Player {
                 res.hidden += 1;
             } else {
                 res.first.get_or_insert(i);
-                if e.duration.is_none() {
-                    new.push((f, true));
-                }
+                new.push((f, e.duration.is_some() || e.error));
             }
         }
         self.scan(new);
@@ -631,6 +628,7 @@ impl Player {
 
     /// Titel entfernen (Indizes aufsteigend); aktueller Titel und Verlauf bleiben bei ihren Dateien
     pub fn remove_many(&mut self, gone: &[usize]) {
+        self.index = None;
         if self.current.is_some_and(|c| gone.contains(&c)) {
             self.stop();
         }
@@ -652,6 +650,9 @@ impl Player {
 
     pub fn clear(&mut self) {
         self.stop();
+        // Der Leser braucht den Rest nicht mehr zu lesen
+        let _ = self.scanner.tx.send(scan::Job { paths: Vec::new(), all: true, report: false });
+        self.index = None;
         self.entries.clear();
         self.roots.clear();
         self.current = None;
@@ -666,10 +667,10 @@ impl Player {
     /// Ergebnisse des Hintergrund-Scanners übernehmen
     pub fn poll_scan(&mut self) -> Option<Check> {
         let mut out: Option<Check> = None;
-        while let Ok(result) = self.scan_rx.try_recv() {
+        while let Ok(result) = self.scanner.rx.try_recv() {
             let (path, info) = match result {
-                ScanResult::Info(path, info) => (path, info),
-                ScanResult::Checked { found, missing, report } => {
+                scan::Reply::Info(path, info) => (path, info),
+                scan::Reply::Checked { found, missing, report } => {
                     let c = self.apply_check(found, missing, report);
                     out = Some(match out {
                         Some(o) => Check { back: o.back + c.back, gone: o.gone + c.gone, report: o.report || c.report, ..c },
@@ -678,15 +679,11 @@ impl Player {
                     continue;
                 }
             };
-            for (i, e) in self.entries.iter_mut().enumerate().filter(|(_, e)| e.path == path) {
-                match &info {
-                    Some((title, dur)) => {
-                        if e.title.is_empty() {
-                            e.title = title.clone();
-                        }
-                        e.duration = Some(*dur);
-                    }
-                    None => e.error = true,
+            if let Some(i) = self.find(&path) {
+                let e = &mut self.entries[i];
+                e.error = info.is_err();
+                if let Ok(m) = info {
+                    (e.title, e.duration) = (m.title, Some(m.secs));
                 }
                 self.changed.push(i);
             }
@@ -695,9 +692,7 @@ impl Player {
     }
 
     /// Fehlende Titel ausblenden, wieder vorhandene zeigen; der geladene bleibt sichtbar
-    fn apply_check(&mut self, found: Vec<PathBuf>, missing: Vec<PathBuf>, report: bool) -> Check {
-        let found: HashSet<PathBuf> = found.into_iter().collect();
-        let missing: HashSet<PathBuf> = missing.into_iter().collect();
+    fn apply_check(&mut self, found: HashSet<PathBuf>, missing: HashSet<PathBuf>, report: bool) -> Check {
         let loaded = self.loaded();
         let (mut back, mut gone) = (0, 0);
         for (i, e) in self.entries.iter_mut().enumerate() {
@@ -718,6 +713,11 @@ impl Player {
         v.sort_unstable();
         v.dedup();
         v
+    }
+
+    /// Was in diesem Takt nicht mehr angezeigt werden konnte, kommt beim nächsten dran
+    pub fn keep_changed(&mut self, rest: &[usize]) {
+        self.changed.extend(rest);
     }
 
     pub fn total_duration(&self) -> f64 {
@@ -1185,11 +1185,23 @@ impl Player {
     /// Speichert verzögert, damit z. B. Lautstärke-Schritte nicht jedes Mal schreiben.
     pub fn autosave(&mut self) {
         // Während der Wiedergabe auch die Stelle ab und zu, falls das Programm nicht normal endet
-        let place = self.settings.resume && self.last_save.elapsed() > Duration::from_secs(60) && self.is_playing();
+        // (bei sehr langen Listen seltener: die Datei wird viele Megabyte groß)
+        let pause = if self.entries.len() > 20_000 { 300 } else { 60 };
+        let place = self.settings.resume && self.last_save.elapsed() > Duration::from_secs(pause) && self.is_playing();
         if place || self.dirty && self.last_save.elapsed() > Duration::from_secs(2) {
             self.save();
         }
     }
+}
+
+fn has_ext(p: &Path, exts: &HashSet<String>) -> bool {
+    p.extension().is_some_and(|e| exts.contains(&e.to_string_lossy().to_ascii_lowercase()))
+}
+
+/// Songtitel und Dauer eines Moduls (ohne die Samples zu laden)
+fn read_info(_: &Path, data: &[u8]) -> scan::Info {
+    let m = Module::load(data, true)?;
+    Ok(scan::Meta { title: m.metadata("title").trim().to_string(), kind: String::new(), secs: m.duration() })
 }
 
 pub fn gain_of(volume: f32) -> f32 {

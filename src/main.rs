@@ -16,6 +16,7 @@ mod patterntext;
 mod player;
 mod playlist;
 mod playtree;
+mod scan;
 mod settings;
 mod ui;
 mod update;
