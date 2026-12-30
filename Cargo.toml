@@ -1,6 +1,6 @@
 [package]
 name = "modplayer"
-version = "2.8.1"
+version = "2.8.2"
 edition = "2021"
 description = "Barrierefreier MOD/S3M/XM/IT-Player auf Basis von libopenmpt und wxWidgets"
 license = "Apache-2.0"
