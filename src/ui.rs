@@ -344,8 +344,10 @@ struct App {
     resumed: Option<(usize, Instant)>,
     /// Laufende Suchen in Ordnern; `true`: das Gefundene danach gleich spielen
     searches: std::collections::VecDeque<(crate::scan::Search, bool)>,
-    /// Wann zuletzt angesagt wurde, wie weit die Suche ist
-    search_said: Instant,
+    /// Wann wieder angesagt wird, wie weit die Suche ist
+    search_next: Instant,
+    /// Ansage zur Suche, die noch auf einen ruhigen Moment wartet
+    later: a11y::Later,
     /// Laufender Export und danach sein Fehlerbericht
     export: Option<exporter::ExportRun>,
     export_report: Option<String>,
@@ -782,7 +784,8 @@ fn build(args: Vec<PathBuf>) {
         timer: None,
         resumed: None,
         searches: Default::default(),
-        search_said: Instant::now(),
+        search_next: Instant::now(),
+        later: Default::default(),
         export: None,
         export_report: None,
         media: None,
@@ -1851,13 +1854,13 @@ impl App {
         if self.searches.is_empty() {
             if let Ok(f) = search.rx.recv_timeout(Duration::from_millis(200)) {
                 let r = self.p.add_found(f);
-                self.after_add(r, play);
+                self.after_add(r, play, false);
                 return;
             }
         }
         self.searches.push_back((search, play));
-        self.search_said = Instant::now();
-        self.message(t("Ordner wird durchsucht … Escape bricht ab."), true);
+        self.search_next = Instant::now() + Duration::from_secs(5);
+        self.message_later(t("Ordner wird durchsucht … Escape bricht ab."));
     }
 
     /// Laufende Suchen abbrechen; `false`, wenn keine läuft
@@ -1866,6 +1869,7 @@ impl App {
             return false;
         }
         self.searches.clear();
+        self.later.clear();
         self.message(t("Suche im Ordner abgebrochen."), true);
         true
     }
@@ -1876,18 +1880,32 @@ impl App {
             // Nach langer Suche nicht unterbrechen, was inzwischen läuft
             let play = *play && !(s.is_long() && self.p.is_playing());
             self.searches.pop_front();
+            self.search_next = Instant::now() + Duration::from_secs(5);
             let r = self.p.add_found(f);
-            self.after_add(r, play);
-        } else if self.search_said.elapsed() > Duration::from_secs(10) {
+            self.after_add(r, play, true);
+        } else if Instant::now() >= self.search_next {
             let text = tf!("Ordner wird durchsucht, bisher {} Module.", s.count());
-            self.search_said = Instant::now();
-            self.message(&text, true);
+            self.search_next = Instant::now() + Duration::from_secs(10);
+            self.message_later(&text);
         }
     }
 
-    fn after_add(&mut self, r: AddResult, play_first: bool) {
+    /// Meldung zu einer Suche: sofort in der Statusleiste, angesagt im nächsten ruhigen Moment
+    fn message_later(&mut self, text: &str) {
+        self.message(text, false);
+        self.later.set(text.to_string());
+    }
+
+    /// `waited`: Die Suche dauerte so lange, dass sie angekündigt wurde
+    fn after_add(&mut self, r: AddResult, play_first: bool, waited: bool) {
+        self.later.clear();
         if r.found == 0 {
-            self.message(t("Keine unterstützten Moduldateien gefunden."), true);
+            let text = t("Keine unterstützten Moduldateien gefunden.");
+            if waited {
+                self.message_later(text);
+            } else {
+                self.message(text, true);
+            }
             return;
         }
         // Neue Titel kommen in ihren Ordner im Baum; die Nummern haben sich dabei geändert
@@ -1899,9 +1917,14 @@ impl App {
             1 => t("1 Titel hinzugefügt.").to_string(),
             n => tf!("{} Titel hinzugefügt.", n),
         };
-        self.message(&text, !will_play);
+        self.message(&text, !will_play && !waited);
         if let (true, Some(first)) = (will_play, r.first) {
-            self.play_entry(first, true, true);
+            self.play_entry(first, true, !waited);
+        }
+        if waited {
+            // Die Zahl der Titel auch dann, wenn gleich der erste spielt
+            let title = self.p.loaded().filter(|_| will_play).map(|i| self.p.entries[i].display_title());
+            self.later.set(title.map_or(text.clone(), |n| format!("{text} {n}")));
         }
     }
 
@@ -2042,6 +2065,10 @@ impl App {
                 )
             }
             _ => tf!("Keine Wiedergabe. {} Titel in der Liste.", self.p.visible_count()),
+        };
+        let text = match self.searches.front() {
+            Some((s, _)) => format!("{} {text}", tf!("Ordner wird durchsucht, bisher {} Module.", s.count())),
+            None => text,
         };
         self.announce(&text);
     }
@@ -2673,6 +2700,9 @@ impl App {
             }
         }
         self.search_tick();
+        if let Some(text) = self.later.due() {
+            self.announce(&text);
+        }
 
         if let Some(c) = self.p.poll_scan() {
             self.apply_check(c);

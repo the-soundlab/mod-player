@@ -7,6 +7,7 @@
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 type Hresult = i32;
 type HostProviderFn = unsafe extern "system" fn(hwnd: *mut c_void, provider: *mut *mut c_void) -> Hresult;
@@ -62,6 +63,50 @@ fn api() -> Option<&'static Api> {
         })
     })
     .as_ref()
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn GetForegroundWindow() -> *mut c_void;
+    fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
+}
+
+/// Ist gerade ein Fenster dieses Programms vorn? NVDA verwirft Ansagen von Programmen im Hintergrund.
+fn in_front() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        let mut pid = 0;
+        fg.is_null() || GetWindowThreadProcessId(fg, &mut pid) == 0 || pid == std::process::id()
+    }
+}
+
+/// Eine Ansage, die kurz wartet: bis der Bildschirmleser nach einem Dialog oder neuem Fokus
+/// ausgeredet hat und bis das Programm wieder vorn ist. Eine neuere ersetzt sie.
+#[derive(Default)]
+pub struct Later(Option<(String, Instant)>);
+
+impl Later {
+    const WAIT: Duration = Duration::from_millis(1200);
+
+    pub fn set(&mut self, text: String) {
+        self.0 = Some((text, Instant::now() + Self::WAIT));
+    }
+
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+
+    /// In jedem Takt fragen: der Text, sobald er an der Reihe ist
+    pub fn due(&mut self) -> Option<String> {
+        let (_, at) = self.0.as_mut()?;
+        if !in_front() {
+            *at = Instant::now() + Self::WAIT;
+        }
+        if Instant::now() < *at {
+            return None;
+        }
+        self.0.take().map(|x| x.0)
+    }
 }
 
 /// Lässt den Bildschirmleser `text` vorlesen. `hwnd` ist das Hauptfenster.
